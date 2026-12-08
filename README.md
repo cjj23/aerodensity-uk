@@ -87,6 +87,8 @@ npm run build
 └── .env.example                           # Environment variable template
 ```
 
+> See [IMPROVEMENTS.md](./IMPROVEMENTS.md) for the team's prioritized roadmap, the `< 2026` vs. `2026` validation split plan, and proposed model evaluation metrics.
+
 ---
 
 ## Team Change Log
@@ -95,6 +97,7 @@ All notable changes made by team members are recorded here in reverse chronologi
 
 | Date (UTC) | Author | Area / Scope | Summary of Changes |
 | :--- | :--- | :--- | :--- |
+| 2026-12-08 | `@devstar6466-alt` (with Antigravity) | Documentation | Added `IMPROVEMENTS.md` with the prioritized improvement roadmap, `2026` validation split plan, and proposed model evaluation metrics; linked it from `README.md`. |
 | 2026-12-08 | `@devstar6466-alt` (with Antigravity) | Documentation | Added `README.md` with architecture overview, local setup guide, and **Team Change Log** to track ongoing team contributions. |
 | 2026-12-08 | `@devstar6466-alt` | Repository | Initialized Git repository, published `devstar6466-alt/aerodensity-uk` on GitHub, and set visibility to Public for team collaboration. |
 | 2026-12-08 | Team 4 - Purple (`devstar6464`) | Baseline Import | Imported initial AeroDensity UK prototype (`aerodensity-uk.zip`): 32 UK sectors, Open-Meteo 5-year weather ingestion, Ridge regression forecast engine, dark-radar map UI, corridor table, and model training view. |
