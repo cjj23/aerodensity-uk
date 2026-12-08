@@ -1,0 +1,312 @@
+import { Crosshair, Eye, Layers, Wind } from 'lucide-react';
+import {
+  ALTITUDE_BANDS,
+  type AltitudeBandId,
+  type SectorHourForecast,
+  type UkSector,
+} from '../shared/ukAirspace';
+import { flightCategoryStyle, scoreToHex, scoreToTextClass } from '../utils/congestionColor';
+
+interface LeftBriefingPanelProps {
+  sectors: UkSector[];
+  sectorForecasts: Record<string, SectorHourForecast[]>;
+  selectedSectorId: string;
+  onSelectSector: (sectorId: string) => void;
+  selectedHourUtc: number;
+  altitudeBand: AltitudeBandId;
+  onChangeAltitudeBand: (band: AltitudeBandId) => void;
+  showHeatmap: boolean;
+  onToggleHeatmap: () => void;
+  showAirfields: boolean;
+  onToggleAirfields: () => void;
+  showChokepoints: boolean;
+  onToggleChokepoints: () => void;
+  onCenterSelectedSector: () => void;
+}
+
+export function LeftBriefingPanel({
+  sectors,
+  sectorForecasts,
+  selectedSectorId,
+  onSelectSector,
+  selectedHourUtc,
+  altitudeBand,
+  onChangeAltitudeBand,
+  showHeatmap,
+  onToggleHeatmap,
+  showAirfields,
+  onToggleAirfields,
+  showChokepoints,
+  onToggleChokepoints,
+  onCenterSelectedSector,
+}: LeftBriefingPanelProps) {
+  const sector = sectors.find((s) => s.id === selectedSectorId) ?? sectors[0];
+  const hourlySeries = sectorForecasts[sector?.id ?? ''] ?? [];
+  const current = hourlySeries[selectedHourUtc];
+  const bandData = current?.bands[altitudeBand];
+  const catStyle = current ? flightCategoryStyle(current.flightCategory) : null;
+
+  return (
+    <aside className="w-full lg:w-[356px] shrink-0 bg-[#0B0F17] border-b lg:border-b-0 lg:border-r border-slate-800 flex flex-col overflow-y-auto">
+      {/* Altitude Band Selector */}
+      <div className="p-4 border-b border-slate-800">
+        <div className="flex items-center justify-between mb-2.5">
+          <h2 className="font-display text-xs font-semibold tracking-wider uppercase text-slate-300">
+            Altitude Band Filter
+          </h2>
+          <span className="font-mono-tabular text-xs text-slate-400">AMSL</span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-1.5">
+          {ALTITUDE_BANDS.map((band) => {
+            const active = band.id === altitudeBand;
+            return (
+              <button
+                key={band.id}
+                type="button"
+                onClick={() => onChangeAltitudeBand(band.id)}
+                className={`px-3 py-2 text-left rounded border transition-colors duration-150 ${
+                  active
+                    ? 'bg-cyan-500/12 border-cyan-500/70 text-cyan-200'
+                    : 'bg-[#111827] border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'
+                }`}
+              >
+                <div className="text-xs font-semibold whitespace-nowrap truncate">{band.label}</div>
+              </button>
+            );
+          })}
+        </div>
+        <p className="mt-2 text-xs text-slate-400 leading-relaxed">
+          {ALTITUDE_BANDS.find((b) => b.id === altitudeBand)?.description}
+        </p>
+      </div>
+
+      {/* Density Ramp Legend & Map Overlays */}
+      <div className="p-4 border-b border-slate-800 space-y-3.5">
+        <div>
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="font-display text-xs font-semibold tracking-wider uppercase text-slate-300">
+              Projected Traffic Density
+            </span>
+            <span className="font-mono-tabular text-xs text-slate-400">0–100 Index</span>
+          </div>
+          <div
+            className="h-2.5 w-full rounded-sm border border-slate-800"
+            style={{
+              background:
+                'linear-gradient(90deg, #10B981 0%, #84CC16 30%, #F59E0B 55%, #F97316 78%, #EF4444 100%)',
+            }}
+          />
+          <div className="mt-1.5 flex items-center justify-between text-[11px] font-mono-tabular text-slate-400">
+            <span className="text-emerald-400">0–27 Low</span>
+            <span className="text-amber-400">28–51 Mod</span>
+            <span className="text-orange-400">52–75 High</span>
+            <span className="text-red-400">76+ Severe</span>
+          </div>
+        </div>
+
+        <div className="pt-1 border-t border-slate-800/70">
+          <div className="flex items-center gap-1.5 mb-2 text-xs font-medium text-slate-400">
+            <Layers className="w-3.5 h-3.5 text-slate-400" />
+            <span>Radar Layers</span>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            <button
+              type="button"
+              onClick={onToggleHeatmap}
+              className={`px-2 py-1.5 text-xs rounded border transition-colors whitespace-nowrap ${
+                showHeatmap
+                  ? 'bg-slate-800 border-slate-600 text-slate-100'
+                  : 'bg-[#0E131D] border-slate-800/80 text-slate-500 hover:text-slate-300'
+              }`}
+            >
+              Heat Field
+            </button>
+            <button
+              type="button"
+              onClick={onToggleAirfields}
+              className={`px-2 py-1.5 text-xs rounded border transition-colors whitespace-nowrap ${
+                showAirfields
+                  ? 'bg-slate-800 border-slate-600 text-slate-100'
+                  : 'bg-[#0E131D] border-slate-800/80 text-slate-500 hover:text-slate-300'
+              }`}
+            >
+              Airfields
+            </button>
+            <button
+              type="button"
+              onClick={onToggleChokepoints}
+              className={`px-2 py-1.5 text-xs rounded border transition-colors whitespace-nowrap ${
+                showChokepoints
+                  ? 'bg-slate-800 border-slate-600 text-slate-100'
+                  : 'bg-[#0E131D] border-slate-800/80 text-slate-500 hover:text-slate-300'
+              }`}
+            >
+              TMA Rings
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Selected Sector VFR Briefing */}
+      {sector && current && bandData && (
+        <div className="p-4 flex-1 flex flex-col justify-between gap-4">
+          <div className="space-y-3.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 text-xs text-slate-400">
+                  <span className="font-mono-tabular font-semibold text-cyan-400">{sector.icaoOrCode}</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="truncate">{sector.category}</span>
+                </div>
+                <h3 className="font-display text-base font-semibold text-white truncate mt-0.5">
+                  {sector.name}
+                </h3>
+                <div className="text-xs text-slate-400 mt-0.5">
+                  {sector.region} · Elev {sector.elevationFt} ft
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onCenterSelectedSector}
+                className="shrink-0 p-2 rounded border border-slate-800 bg-[#111827] text-slate-300 hover:text-cyan-300 hover:border-slate-700 transition-colors"
+                title="Focus sector on map"
+                aria-label="Focus sector on map"
+              >
+                <Crosshair className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Quick Sector Selector */}
+            <select
+              aria-label="Select UK sector or airfield"
+              value={sector.id}
+              onChange={(e) => onSelectSector(e.target.value)}
+              className="w-full px-3 py-2 text-xs bg-[#111827] border border-slate-800 rounded text-slate-200 focus:outline-none focus:border-cyan-500"
+            >
+              {sectors.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.icaoOrCode} — {s.name} ({s.region})
+                </option>
+              ))}
+            </select>
+
+            {/* Primary Congestion & Flight Category Readout */}
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <div className="p-3 bg-[#111827] border border-slate-800 rounded">
+                <div className="text-[11px] text-slate-400 uppercase tracking-wider">Congestion</div>
+                <div className="mt-1 flex items-baseline gap-1.5">
+                  <span className={`font-mono-tabular text-2xl font-bold ${scoreToTextClass(bandData.congestionScore)}`}>
+                    {bandData.congestionScore}
+                  </span>
+                  <span className="font-mono-tabular text-xs text-slate-400">/100</span>
+                </div>
+                <div className="mt-0.5 text-xs text-slate-300">{bandData.densityLabel} density</div>
+              </div>
+
+              <div className="p-3 bg-[#111827] border border-slate-800 rounded">
+                <div className="text-[11px] text-slate-400 uppercase tracking-wider">Est. Traffic</div>
+                <div className="mt-1 flex items-baseline gap-1.5">
+                  <span className="font-mono-tabular text-2xl font-bold text-slate-100">
+                    {bandData.projectedAircraft}
+                  </span>
+                  <span className="font-mono-tabular text-xs text-slate-400">ac/25nm</span>
+                </div>
+                {catStyle && (
+                  <div className={`mt-0.5 text-xs font-medium ${catStyle.textClass}`}>
+                    {catStyle.symbol} {catStyle.label}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Hourly Weather Telemetry Table */}
+            <div className="border border-slate-800 rounded divide-y divide-slate-800/80 bg-[#0E131D]">
+              <div className="px-3 py-2 flex items-center justify-between text-xs">
+                <span className="text-slate-400">Est. Cloud Base (LCL)</span>
+                <span className="font-mono-tabular text-slate-100 font-medium">
+                  {current.weather.cloudBaseFt.toLocaleString()} ft
+                </span>
+              </div>
+              <div className="px-3 py-2 flex items-center justify-between text-xs">
+                <span className="text-slate-400 flex items-center gap-1.5">
+                  <Eye className="w-3.5 h-3.5 text-slate-500" />
+                  Horizontal Visibility
+                </span>
+                <span className="font-mono-tabular text-slate-100 font-medium">
+                  {current.weather.visibilityKm.toFixed(1)} km
+                </span>
+              </div>
+              <div className="px-3 py-2 flex items-center justify-between text-xs">
+                <span className="text-slate-400 flex items-center gap-1.5">
+                  <Wind className="w-3.5 h-3.5 text-slate-500" />
+                  Surface Wind / Gusts
+                </span>
+                <span className="font-mono-tabular text-slate-100 font-medium">
+                  {current.weather.windKt.toFixed(0)} / {current.weather.gustKt.toFixed(0)} kt
+                </span>
+              </div>
+              <div className="px-3 py-2 flex items-center justify-between text-xs">
+                <span className="text-slate-400">Low Cloud · Precip</span>
+                <span className="font-mono-tabular text-slate-100 font-medium">
+                  {current.weather.lowCloudPct}% · {current.weather.precipMm.toFixed(1)} mm/h
+                </span>
+              </div>
+            </div>
+
+            {/* Sector 24h Mini Bar Profile */}
+            <div>
+              <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
+                <span>24h Sector Profile</span>
+                <span className="font-mono-tabular">00–23 UTC</span>
+              </div>
+              <div className="h-12 flex items-end gap-[2px] bg-[#0E131D] border border-slate-800 rounded px-1.5 pt-2 pb-1">
+                {hourlySeries.map((item) => {
+                  const s = item.bands[altitudeBand].congestionScore;
+                  const active = item.hourUtc === selectedHourUtc;
+                  return (
+                    <div
+                      key={item.hourUtc}
+                      className="flex-1 h-full flex items-end"
+                      title={`${String(item.hourUtc).padStart(2, '0')}:00 UTC · ${s}/100`}
+                    >
+                      <div
+                        className={`w-full rounded-t-[1px] transition-opacity ${
+                          active ? 'opacity-100 ring-1 ring-white' : 'opacity-70'
+                        }`}
+                        style={{
+                          height: `${Math.max(8, s)}%`,
+                          backgroundColor: scoreToHex(s),
+                        }}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Forecast Drivers */}
+            <div>
+              <div className="text-[11px] text-slate-400 uppercase tracking-wider mb-1.5">
+                Primary Congestion Drivers
+              </div>
+              <ul className="space-y-1 text-xs text-slate-300 leading-snug">
+                {current.topDrivers.map((driver) => (
+                  <li key={driver} className="flex items-start gap-2">
+                    <span className="text-cyan-400 mt-0.5" aria-hidden="true">
+                      –
+                    </span>
+                    <span>{driver}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2.5 text-[11px] text-slate-400 leading-relaxed border-t border-slate-800/70 pt-2">
+                {sector.runwayOrAirspaceNote}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+    </aside>
+  );
+}

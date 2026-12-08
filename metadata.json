@@ -1,0 +1,6 @@
+{
+  "name": "AeroDensity UK — Low-Altitude Traffic Forecast",
+  "description": "Forecasts next-day UK aircraft congestion below 5,000 ft using a statistical model trained on 5 years of historical UK weather and calibrated GA/VFR ADS-B traffic density.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
