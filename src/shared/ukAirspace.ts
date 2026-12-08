@@ -623,6 +623,13 @@ export interface ModelMetrics {
   r2: number;
   mae: number;
   rmse: number;
+  daytimeMae: number;
+  daytimeRmse: number;
+  hotspotRecallPct: number;
+  hotspotPrecisionPct: number;
+  severeRecallPct: number;
+  climatologySkillScore: number;
+  rankSpearman: number;
   trainingSamples: number;
   validationSamples: number;
   trainingYears: number;
@@ -630,6 +637,8 @@ export interface ModelMetrics {
   includeWeekendInteraction: boolean;
   dateRangeStart: string;
   dateRangeEnd: string;
+  validationDateStart: string;
+  validationDateEnd: string;
   weatherSource: 'open-meteo-live' | 'calibrated-fallback';
   trainedAtIso: string;
   featureWeights: FeatureWeightInfo[];

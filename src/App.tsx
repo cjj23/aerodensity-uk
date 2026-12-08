@@ -62,7 +62,7 @@ export default function App() {
       const res = await fetch('/api/model/train', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(config ?? { trainingYears: 5, ridgeAlpha: 3.5, includeWeekendInteraction: true }),
+        body: JSON.stringify(config ?? { trainingYears: 4, ridgeAlpha: 3.5, includeWeekendInteraction: true }),
       });
       if (!res.ok) {
         throw new Error(`Model training failed (${res.status})`);

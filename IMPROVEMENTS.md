@@ -7,17 +7,16 @@ This document tracks proposed improvements, model validation upgrades, and produ
 ## 1. Train / Validation Split (`< 2026` vs. `2026`) & Evaluation Metrics
 
 ### Proposed Out-of-Time Split
-- [ ] **Explicit Pre-2026 Training / 2026 Validation Split** (`src/server/forecastModel.ts`)
-  - **Current behavior:** Sorts records chronologically and performs a flat 80% / 20% index split. If a user reduces the lookback slider below 5 years, the 20% holdout shrinks to only late-2026 months, leaving `Jan–Apr` empty (`0`) on the 12-month seasonal validation chart.
-  - **Proposed change:** Lock **`2026` (`>= 2026-01-01`)** as the fixed out-of-time validation year across all four seasons, and train on prior years (**`2021–2025`**). Update the UI lookback slider in `src/components/ModelTrainingView.tsx` to `1–4 Prior Years` so there is always a clean pre-2026 training window.
+- [x] **Explicit Pre-2026 Training / 2026 Validation Split** (`src/server/forecastModel.ts`)
+  - **Implemented:** Locked **`2026` (`>= 2026-01-01`)** as the fixed out-of-time validation year across all four seasons, training on prior years (**`2021–2025`**). Updated the lookback slider in `src/components/ModelTrainingView.tsx` to `1–4 Prior Years` so there is always a clean pre-2026 training window.
 
 ### Recommended Model Accuracy Metrics
-Currently, the model evaluates **$R^2$**, **MAE**, and **RMSE** across all hours (including quiet night hours `06:00` / `21:00 UTC`). We should add operationally meaningful metrics:
+Currently, the model evaluates **$R^2$**, **MAE**, and **RMSE** across all hours (including quiet night hours `06:00` / `21:00 UTC`). We added operationally meaningful metrics:
 
-- [ ] **Daytime Operational MAE & RMSE (`08:00–18:00 UTC`):** Evaluates accuracy strictly during active VFR flying hours so overnight zeros do not flatter the error score.
-- [ ] **Hotspot Surge Recall & Precision (`High ≥ 52` and `Severe ≥ 76`):** Measures *"When high/severe congestion actually occurred in 2026, what % of the time did the model predict it (Recall), and how often was a warning a false alarm (Precision)?"*
-- [ ] **Climatology Skill Score (`1 - RMSE_model / RMSE_seasonal_baseline`):** Proves how much predictive lift live weather inputs provide over a naive seasonal/day-of-week average.
-- [ ] **Top-Corridor Rank Accuracy (Spearman $\rho$):** Verifies that the model ranks the busiest UK sectors/chokepoints in the right order each day.
+- [x] **Daytime Operational MAE & RMSE (`08:00–18:00 UTC`):** Evaluates accuracy strictly during active VFR flying hours so overnight zeros do not flatter the error score.
+- [x] **Hotspot Surge Recall & Precision (`High ≥ 52` and `Severe ≥ 76`):** Measures *"When high/severe congestion actually occurred in 2026, what % of the time did the model predict it (Recall), and how often was a warning a false alarm (Precision)?"*
+- [x] **Climatology Skill Score (`1 - RMSE_model / RMSE_seasonal_baseline`):** Proves how much predictive lift live weather inputs provide over a naive seasonal/day-of-week average.
+- [x] **Top-Corridor Rank Accuracy (Spearman $\rho$):** Verifies that the model ranks the busiest UK sectors/chokepoints in the right order each day.
 
 ---
 

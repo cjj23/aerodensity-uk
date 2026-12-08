@@ -225,9 +225,52 @@ function dot(a: number[], b: number[]): number {
   return sum;
 }
 
+function assignAverageRanks(values: number[]): number[] {
+  const indexed = values.map((v, i) => ({ v, i })).sort((a, b) => a.v - b.v);
+  const ranks = new Array<number>(values.length);
+  let i = 0;
+  while (i < indexed.length) {
+    let j = i + 1;
+    while (j < indexed.length && indexed[j].v === indexed[i].v) j++;
+    const avgRank = (i + j - 1) / 2 + 1;
+    for (let k = i; k < j; k++) {
+      ranks[indexed[k].i] = avgRank;
+    }
+    i = j;
+  }
+  return ranks;
+}
+
+function computeSpearmanCorrelation(actuals: number[], preds: number[]): number {
+  const n = actuals.length;
+  if (n < 2) return 0;
+  const rA = assignAverageRanks(actuals);
+  const rP = assignAverageRanks(preds);
+  let meanA = 0;
+  let meanP = 0;
+  for (let i = 0; i < n; i++) {
+    meanA += rA[i];
+    meanP += rP[i];
+  }
+  meanA /= n;
+  meanP /= n;
+  let num = 0;
+  let denA = 0;
+  let denP = 0;
+  for (let i = 0; i < n; i++) {
+    const da = rA[i] - meanA;
+    const dp = rP[i] - meanP;
+    num += da * dp;
+    denA += da * da;
+    denP += dp * dp;
+  }
+  const den = Math.sqrt(denA * denP);
+  return den < 1e-9 ? 0 : Number(clamp(num / den, -1, 1).toFixed(3));
+}
+
 export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRetrain = false): Promise<TrainedModelArtifact> {
   const effectiveConfig: TrainingConfig = {
-    trainingYears: clamp(Math.round(config?.trainingYears ?? 5), 1, 5),
+    trainingYears: clamp(Math.round(config?.trainingYears ?? 4), 1, 4),
     ridgeAlpha: clamp(config?.ridgeAlpha ?? 3.5, 0.1, 25),
     includeWeekendInteraction: config?.includeWeekendInteraction ?? true,
   };
@@ -243,23 +286,37 @@ export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRet
   }
 
   const archive = await getHistorical5YrWeather();
-  const cutoffYear = Number(archive.endDate.slice(0, 4)) - effectiveConfig.trainingYears;
-  const cutoffDate = `${cutoffYear}${archive.endDate.slice(4)}`;
-  const filtered = archive.records.filter((r) => r.dateIso >= cutoffDate);
+  const validationYear = Number(archive.endDate.slice(0, 4));
+  const validationSplitDate = `${validationYear}-01-01`;
+  const trainCutoffDate =
+    effectiveConfig.trainingYears >= 4
+      ? archive.startDate
+      : `${validationYear - effectiveConfig.trainingYears}-01-01`;
 
   const trainX: number[][] = [];
   const trainY: number[] = [];
   const valX: number[][] = [];
   const valY: number[] = [];
   const valMeta: RegionalHistoricalHour[] = [];
+  let trainDateStart = '';
+  let trainDateEnd = '';
+  let valDateStart = '';
+  let valDateEnd = '';
 
-  // Temporal 80/20 split (first 80% of timeline for training, most recent 20% for validation)
-  const splitIdx = Math.floor(filtered.length * 0.8);
-  // Sort chronologically by dateIso for clean temporal holdout
-  const sorted = [...filtered].sort((a, b) => (a.dateIso < b.dateIso ? -1 : a.dateIso > b.dateIso ? 1 : a.hourUtc - b.hourUtc));
+  // Climatology baseline lookup from training data: region|month|isWeekend
+  const climBuckets = new Map<string, { sum: number; count: number }>();
+  let trainYSum = 0;
+
+  // Sort chronologically for clean date tracking
+  const sorted = [...archive.records].sort((a, b) =>
+    a.dateIso < b.dateIso ? -1 : a.dateIso > b.dateIso ? 1 : a.hourUtc - b.hourUtc
+  );
 
   for (let i = 0; i < sorted.length; i++) {
     const rec = sorted[i];
+    const isVal = rec.dateIso >= validationSplitDate;
+    if (!isVal && rec.dateIso < trainCutoffDate) continue;
+
     const isWeekend = rec.dayOfWeek === 0 || rec.dayOfWeek === 6;
     const regionPrior = getRegionBaseWeight(rec.regionKey);
     const fv = extractFeatureVector(
@@ -280,23 +337,50 @@ export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRet
     );
     const target = simulateCalibratedHistoricalAdsb(rec);
 
-    if (i < splitIdx) {
+    if (!isVal) {
       trainX.push(fv);
       trainY.push(target);
+      trainYSum += target;
+      if (!trainDateStart) trainDateStart = rec.dateIso;
+      trainDateEnd = rec.dateIso;
+      const climKey = `${rec.regionKey}|${rec.month}|${isWeekend ? 1 : 0}`;
+      const bucket = climBuckets.get(climKey);
+      if (bucket) {
+        bucket.sum += target;
+        bucket.count += 1;
+      } else {
+        climBuckets.set(climKey, { sum: target, count: 1 });
+      }
     } else {
       valX.push(fv);
       valY.push(target);
       valMeta.push(rec);
+      if (!valDateStart) valDateStart = rec.dateIso;
+      valDateEnd = rec.dateIso;
     }
   }
 
   const weights = fitRidgeRegression(trainX, trainY, effectiveConfig.ridgeAlpha);
+  const trainMeanY = trainYSum / Math.max(1, trainY.length);
 
-  // Evaluate out-of-sample holdout validation
+  // Evaluate out-of-time 2026 holdout validation
   const meanY = valY.reduce((acc, v) => acc + v, 0) / Math.max(1, valY.length);
   let ssRes = 0;
   let ssTot = 0;
   let absErr = 0;
+  let climSsRes = 0;
+
+  let dayCount = 0;
+  let dayAbsErr = 0;
+  let daySqErr = 0;
+  const dayActuals: number[] = [];
+  const dayPreds: number[] = [];
+
+  let tpHigh = 0;
+  let fpHigh = 0;
+  let actualHighCount = 0;
+  let tpSevere = 0;
+  let actualSevereCount = 0;
 
   const monthlyBuckets: Record<number, { actualSum: number; predSum: number; cloudSum: number; count: number }> = {};
   for (let m = 1; m <= 12; m++) {
@@ -315,6 +399,33 @@ export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRet
     absErr += Math.abs(diff);
 
     const rec = valMeta[i];
+    const isWeekend = rec.dayOfWeek === 0 || rec.dayOfWeek === 6;
+    const climKey = `${rec.regionKey}|${rec.month}|${isWeekend ? 1 : 0}`;
+    const climBucket = climBuckets.get(climKey);
+    const climPred = climBucket && climBucket.count > 0 ? climBucket.sum / climBucket.count : trainMeanY;
+    const climDiff = actual - climPred;
+    climSsRes += climDiff * climDiff;
+
+    if (rec.hourUtc >= 8 && rec.hourUtc <= 18) {
+      dayCount += 1;
+      dayAbsErr += Math.abs(diff);
+      daySqErr += diff * diff;
+      dayActuals.push(actual);
+      dayPreds.push(pred);
+    }
+
+    if (actual >= 52) {
+      actualHighCount += 1;
+      if (pred >= 52) tpHigh += 1;
+    } else if (pred >= 52) {
+      fpHigh += 1;
+    }
+
+    if (actual >= 76) {
+      actualSevereCount += 1;
+      if (pred >= 76) tpSevere += 1;
+    }
+
     const b = monthlyBuckets[rec.month];
     if (b) {
       b.actualSum += actual;
@@ -327,7 +438,7 @@ export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRet
       scatterSample.push({
         cloudBaseFt: rec.cloudBaseFt,
         gustKt: rec.gustKt,
-        isWeekend: rec.dayOfWeek === 0 || rec.dayOfWeek === 6,
+        isWeekend,
         actualCongestion: Number(actual.toFixed(1)),
         predictedCongestion: Number(pred.toFixed(1)),
         region: rec.regionKey,
@@ -338,6 +449,14 @@ export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRet
   const r2 = Number(clamp(1 - ssRes / Math.max(1e-6, ssTot), 0, 0.99).toFixed(3));
   const mae = Number((absErr / Math.max(1, valY.length)).toFixed(2));
   const rmse = Number(Math.sqrt(ssRes / Math.max(1, valY.length)).toFixed(2));
+  const climRmse = Math.sqrt(climSsRes / Math.max(1, valY.length));
+  const climatologySkillScore = Number(clamp(1 - rmse / Math.max(1e-6, climRmse), -1, 0.99).toFixed(3));
+  const daytimeMae = Number((dayAbsErr / Math.max(1, dayCount)).toFixed(2));
+  const daytimeRmse = Number(Math.sqrt(daySqErr / Math.max(1, dayCount)).toFixed(2));
+  const hotspotRecallPct = actualHighCount > 0 ? Number(((tpHigh / actualHighCount) * 100).toFixed(1)) : 0;
+  const hotspotPrecisionPct = tpHigh + fpHigh > 0 ? Number(((tpHigh / (tpHigh + fpHigh)) * 100).toFixed(1)) : 0;
+  const severeRecallPct = actualSevereCount > 0 ? Number(((tpSevere / actualSevereCount) * 100).toFixed(1)) : 0;
+  const rankSpearman = computeSpearmanCorrelation(dayActuals, dayPreds);
 
   const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const validationCurve: ValidationCurvePoint[] = monthNames.map((label, idx) => {
@@ -375,13 +494,22 @@ export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRet
       r2,
       mae,
       rmse,
+      daytimeMae,
+      daytimeRmse,
+      hotspotRecallPct,
+      hotspotPrecisionPct,
+      severeRecallPct,
+      climatologySkillScore,
+      rankSpearman,
       trainingSamples: trainX.length,
       validationSamples: valX.length,
       trainingYears: effectiveConfig.trainingYears,
       ridgeAlpha: effectiveConfig.ridgeAlpha,
       includeWeekendInteraction: effectiveConfig.includeWeekendInteraction,
-      dateRangeStart: sorted[0]?.dateIso ?? cutoffDate,
-      dateRangeEnd: sorted[sorted.length - 1]?.dateIso ?? archive.endDate,
+      dateRangeStart: trainDateStart || trainCutoffDate,
+      dateRangeEnd: trainDateEnd || archive.endDate,
+      validationDateStart: valDateStart || validationSplitDate,
+      validationDateEnd: valDateEnd || archive.endDate,
       weatherSource: archive.source,
       trainedAtIso: new Date().toISOString(),
       featureWeights,

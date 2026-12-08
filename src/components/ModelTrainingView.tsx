@@ -53,12 +53,13 @@ export function ModelTrainingView({ metrics, isTraining, onRetrain }: ModelTrain
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-4 border-b border-slate-800">
           <div>
             <h1 className="font-display text-2xl font-semibold text-white tracking-tight">
-              5-Year Historical Weather & ADS-B Training Model
+              Pre-2026 Training & 2026 Holdout Validation Model
             </h1>
             <p className="mt-1 text-sm text-slate-400">
-              Ridge regression calibrated across {metrics.dateRangeStart} to {metrics.dateRangeEnd} ·{' '}
+              Train: {metrics.dateRangeStart} to {metrics.dateRangeEnd} · 2026 Holdout: {metrics.validationDateStart} to{' '}
+              {metrics.validationDateEnd} ·{' '}
               {metrics.weatherSource === 'open-meteo-live'
-                ? 'Live Open-Meteo 5-Year UK Reanalysis Archive'
+                ? 'Live Open-Meteo UK Reanalysis Archive'
                 : 'Calibrated UK Meteorological Baseline'}
             </p>
           </div>
@@ -70,38 +71,44 @@ export function ModelTrainingView({ metrics, isTraining, onRetrain }: ModelTrain
         {/* 4-Column Quantitative Validation Strip */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="p-4 bg-[#0B0F17] border border-slate-800 rounded">
-            <div className="text-xs text-slate-400 uppercase tracking-wider">Holdout R² Fit</div>
+            <div className="text-xs text-slate-400 uppercase tracking-wider">2026 Holdout R² Fit</div>
             <div className="mt-1.5 font-mono-tabular text-2xl font-bold text-cyan-400">
               {(metrics.r2 * 100).toFixed(1)}%
             </div>
             <div className="mt-1 text-xs text-slate-400">
-              80/20 temporal validation ({metrics.validationSamples.toLocaleString()} obs)
+              Out-of-time 2026 ({metrics.validationSamples.toLocaleString()} obs)
             </div>
           </div>
 
           <div className="p-4 bg-[#0B0F17] border border-slate-800 rounded">
-            <div className="text-xs text-slate-400 uppercase tracking-wider">Mean Abs Error (MAE)</div>
+            <div className="text-xs text-slate-400 uppercase tracking-wider">Daytime Error (08–18 UTC)</div>
             <div className="mt-1.5 font-mono-tabular text-2xl font-bold text-slate-100">
-              {metrics.mae.toFixed(2)} <span className="text-xs font-normal text-slate-400">pts</span>
-            </div>
-            <div className="mt-1 text-xs text-slate-400">On 0–100 density index</div>
-          </div>
-
-          <div className="p-4 bg-[#0B0F17] border border-slate-800 rounded">
-            <div className="text-xs text-slate-400 uppercase tracking-wider">Root Mean Sq Error</div>
-            <div className="mt-1.5 font-mono-tabular text-2xl font-bold text-slate-100">
-              {metrics.rmse.toFixed(2)} <span className="text-xs font-normal text-slate-400">pts</span>
-            </div>
-            <div className="mt-1 text-xs text-slate-400">L2 regularization λ = {metrics.ridgeAlpha.toFixed(1)}</div>
-          </div>
-
-          <div className="p-4 bg-[#0B0F17] border border-slate-800 rounded">
-            <div className="text-xs text-slate-400 uppercase tracking-wider">Training Samples</div>
-            <div className="mt-1.5 font-mono-tabular text-2xl font-bold text-emerald-400">
-              {metrics.trainingSamples.toLocaleString()}
+              {metrics.daytimeMae.toFixed(2)}{' '}
+              <span className="text-xs font-normal text-slate-400">MAE / {metrics.daytimeRmse.toFixed(2)} RMSE</span>
             </div>
             <div className="mt-1 text-xs text-slate-400">
-              {metrics.trainingYears}-year UK regional synoptic pairs
+              All-hours: {metrics.mae.toFixed(2)} MAE · {metrics.rmse.toFixed(2)} RMSE
+            </div>
+          </div>
+
+          <div className="p-4 bg-[#0B0F17] border border-slate-800 rounded">
+            <div className="text-xs text-slate-400 uppercase tracking-wider">Hotspot Surge Detection (≥52)</div>
+            <div className="mt-1.5 font-mono-tabular text-2xl font-bold text-amber-400">
+              {metrics.hotspotRecallPct.toFixed(1)}%{' '}
+              <span className="text-xs font-normal text-slate-400">Recall</span>
+            </div>
+            <div className="mt-1 text-xs text-slate-400">
+              Precision {metrics.hotspotPrecisionPct.toFixed(1)}% · Severe (≥76) {metrics.severeRecallPct.toFixed(1)}%
+            </div>
+          </div>
+
+          <div className="p-4 bg-[#0B0F17] border border-slate-800 rounded">
+            <div className="text-xs text-slate-400 uppercase tracking-wider">Weather Skill & Rank Fit</div>
+            <div className="mt-1.5 font-mono-tabular text-2xl font-bold text-emerald-400">
+              +{(metrics.climatologySkillScore * 100).toFixed(1)}%
+            </div>
+            <div className="mt-1 text-xs text-slate-400">
+              vs. climatology · Spearman ρ = {metrics.rankSpearman.toFixed(3)}
             </div>
           </div>
         </div>
@@ -120,22 +127,27 @@ export function ModelTrainingView({ metrics, isTraining, onRetrain }: ModelTrain
 
               <div>
                 <div className="flex items-center justify-between text-xs mb-1.5">
-                  <span className="text-slate-300">Historical Lookback Window</span>
-                  <span className="font-mono-tabular text-cyan-400 font-semibold">{trainingYears} Years</span>
+                  <span className="text-slate-300">Pre-2026 Training Window</span>
+                  <span className="font-mono-tabular text-cyan-400 font-semibold">
+                    {trainingYears === 4 ? 'All Pre-2026 (4+ yr)' : `${trainingYears} Prior Yr`}
+                  </span>
                 </div>
                 <input
                   type="range"
                   min={1}
-                  max={5}
+                  max={4}
                   step={1}
                   value={trainingYears}
                   onChange={(e) => setTrainingYears(Number(e.target.value))}
                   className="radar-scrubber w-full"
                 />
                 <div className="flex justify-between text-[11px] font-mono-tabular text-slate-500 mt-1">
-                  <span>1 yr</span>
-                  <span>3 yr</span>
-                  <span>5 yr (Full)</span>
+                  <span>2025 (1 yr)</span>
+                  <span>2024–25</span>
+                  <span>All Pre-2026</span>
+                </div>
+                <div className="mt-1.5 text-[11px] text-slate-400 font-mono-tabular">
+                  {metrics.trainingSamples.toLocaleString()} training obs · λ = {metrics.ridgeAlpha.toFixed(1)}
                 </div>
               </div>
 
