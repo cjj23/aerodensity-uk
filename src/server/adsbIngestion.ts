@@ -1,8 +1,23 @@
 import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { UK_SECTORS, type UkSector } from '../shared/ukAirspace.ts';
 import { getRegionBaseWeight, type RegionalHistoricalHour } from './weatherService.ts';
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CUSTOM_ADSB_CACHE_PATH = '/tmp/uk_aerodensity_custom_adsb_v1.json';
+
+function resolveBundledAdsbCsvPath(): string | null {
+  const candidates = [
+    path.resolve(__dirname, '../../data/uk_adsb_empirical_2023_2026.csv'),
+    path.resolve(__dirname, 'data/uk_adsb_empirical_2023_2026.csv'),
+    path.resolve(process.cwd(), 'data/uk_adsb_empirical_2023_2026.csv'),
+  ];
+  for (const p of candidates) {
+    if (fs.existsSync(p)) return p;
+  }
+  return null;
+}
 
 const UK_REGIONS = [
   'South East & London',
@@ -13,7 +28,7 @@ const UK_REGIONS = [
   'Northern Ireland',
 ] as const;
 
-const SYNOPTIC_HOURS = [6, 10, 14, 18] as const;
+const DAILY_PROJECTION_HOURS = [6, 9, 10, 12, 14, 15, 18, 21] as const;
 
 export class AdsbValidationError extends Error {
   constructor(message: string) {
@@ -34,22 +49,10 @@ export interface StoredAdsbDataset {
 }
 
 let inMemoryAdsbDataset: StoredAdsbDataset | null | undefined = undefined;
+let forceSimulatedMode = false;
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
-}
-
-function nearestSynopticHour(hourUtc: number): number {
-  let best: number = SYNOPTIC_HOURS[0];
-  let bestDist = Math.abs(hourUtc - best);
-  for (const h of SYNOPTIC_HOURS) {
-    const d = Math.abs(hourUtc - h);
-    if (d < bestDist) {
-      best = h;
-      bestDist = d;
-    }
-  }
-  return best;
 }
 
 function normalizeDateIso(raw: string): { dateIso: string; parsedHour?: number } | null {
@@ -234,6 +237,9 @@ function toFiniteNumber(val: unknown): number | null {
 }
 
 export function getActiveAdsbDataset(): StoredAdsbDataset | null {
+  if (forceSimulatedMode) {
+    return null;
+  }
   if (inMemoryAdsbDataset !== undefined) {
     return inMemoryAdsbDataset;
   }
@@ -248,6 +254,17 @@ export function getActiveAdsbDataset(): StoredAdsbDataset | null {
   } catch {
     // Ignore corrupted cache
   }
+  try {
+    const bundledPath = resolveBundledAdsbCsvPath();
+    if (bundledPath) {
+      const rawCsv = fs.readFileSync(bundledPath, 'utf8');
+      const bundled = buildDatasetFromContent('uk_adsb_empirical_2023_2026.csv (adsb.lol 2023–2026)', rawCsv);
+      inMemoryAdsbDataset = bundled;
+      return bundled;
+    }
+  } catch (err) {
+    console.warn('Failed to load bundled empirical UK ADS-B dataset:', err);
+  }
   inMemoryAdsbDataset = null;
   return null;
 }
@@ -255,12 +272,17 @@ export function getActiveAdsbDataset(): StoredAdsbDataset | null {
 export function lookupEmpiricalAdsbTarget(rec: RegionalHistoricalHour): number | null {
   const ds = getActiveAdsbDataset();
   if (!ds) return null;
-  const key = `${rec.regionKey}|${rec.dateIso}|${rec.hourUtc}`;
-  const val = ds.hourlyLookup[key];
-  return typeof val === 'number' ? val : null;
+  const exact = ds.hourlyLookup[`${rec.regionKey}|${rec.dateIso}|${rec.hourUtc}`];
+  if (typeof exact === 'number') return exact;
+  // Allow ±1h matching when offline weather fallback uses [6, 10, 14, 18] vs [6, 9, 12, 15, 18, 21]
+  const minus1 = ds.hourlyLookup[`${rec.regionKey}|${rec.dateIso}|${rec.hourUtc - 1}`];
+  if (typeof minus1 === 'number') return minus1;
+  const plus1 = ds.hourlyLookup[`${rec.regionKey}|${rec.dateIso}|${rec.hourUtc + 1}`];
+  return typeof plus1 === 'number' ? plus1 : null;
 }
 
 export function clearAdsbDataset(): void {
+  forceSimulatedMode = true;
   inMemoryAdsbDataset = null;
   try {
     if (fs.existsSync(CUSTOM_ADSB_CACHE_PATH)) {
@@ -271,7 +293,7 @@ export function clearAdsbDataset(): void {
   }
 }
 
-export function ingestAdsbDataset(filename: string, content: string): StoredAdsbDataset {
+function buildDatasetFromContent(filename: string, content: string): StoredAdsbDataset {
   const { format, rows } = parseRawRecords(filename, content);
 
   const accum = new Map<string, { sum: number; count: number }>();
@@ -370,21 +392,25 @@ export function ingestAdsbDataset(filename: string, content: string): StoredAdsb
       }
 
       if (hourUtc !== undefined) {
-        const synHour = nearestSynopticHour(hourUtc);
-        const key = `${regionKey}|${dateParsed.dateIso}|${synHour}`;
+        const clampedHour = clamp(Math.round(hourUtc), 0, 23);
+        const key = `${regionKey}|${dateParsed.dateIso}|${clampedHour}`;
         const prev = accum.get(key) ?? { sum: 0, count: 0 };
         prev.sum += clamp(baseRegionalScore, 1, 99);
         prev.count += 1;
         accum.set(key, prev);
       } else {
-        // Daily record without hour: project across the 4 UK synoptic hours (06, 10, 14, 18 UTC)
+        // Daily record without hour: project across UK daytime/evening synoptic hours
         const diurnalMultipliers: Record<number, number> = {
-          6: 0.32,
-          10: 1.14,
+          6: 0.28,
+          9: 0.92,
+          10: 1.12,
+          12: 1.30,
           14: 1.28,
-          18: 0.68,
+          15: 1.18,
+          18: 0.65,
+          21: 0.14,
         };
-        for (const synH of SYNOPTIC_HOURS) {
+        for (const synH of DAILY_PROJECTION_HOURS) {
           const key = `${regionKey}|${dateParsed.dateIso}|${synH}`;
           const prev = accum.get(key) ?? { sum: 0, count: 0 };
           prev.sum += clamp(baseRegionalScore * diurnalMultipliers[synH], 1, 99);
@@ -406,7 +432,7 @@ export function ingestAdsbDataset(filename: string, content: string): StoredAdsb
     hourlyLookup[key] = Number(clamp(sum / count, 1, 99).toFixed(2));
   }
 
-  const stored: StoredAdsbDataset = {
+  return {
     datasetName: filename || `uk-adsb.${format}`,
     uploadedAtIso: new Date().toISOString(),
     format,
@@ -415,22 +441,29 @@ export function ingestAdsbDataset(filename: string, content: string): StoredAdsb
     dateRangeEnd: maxDate,
     hourlyLookup,
   };
+}
 
+export function ingestAdsbDataset(filename: string, content: string): StoredAdsbDataset {
+  const stored = buildDatasetFromContent(filename, content);
+  forceSimulatedMode = false;
   inMemoryAdsbDataset = stored;
   try {
     fs.writeFileSync(CUSTOM_ADSB_CACHE_PATH, JSON.stringify(stored), 'utf8');
   } catch {
     // Non-fatal if /tmp write fails
   }
-
   return stored;
 }
 
-/**
- * Generates a realistic empirical-format UK ADS-B / OpenSky & CAA airfield sample CSV
- * spanning recent archive dates so users can inspect the schema or test upload & retrain immediately.
- */
 export function generateSampleEmpiricalAdsbCsv(weatherRecords: RegionalHistoricalHour[]): string {
+  try {
+    const bundledPath = resolveBundledAdsbCsvPath();
+    if (bundledPath) {
+      return fs.readFileSync(bundledPath, 'utf8');
+    }
+  } catch {
+    // Fall back to generated CSV if bundled file is unavailable
+  }
   const representativeByRegion: Record<string, UkSector> = {
     'South East & London': UK_SECTORS.find((s) => s.id === 'egtb') ?? UK_SECTORS[0],
     'South & South West': UK_SECTORS.find((s) => s.id === 'egla') ?? UK_SECTORS[0],

@@ -25,6 +25,7 @@ COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/server.js ./server.js
 COPY --from=builder /app/server.ts ./server.ts
 COPY --from=builder /app/src ./src
+COPY --from=builder /app/data ./data
 COPY --from=builder /app/index.html /app/metadata.json /app/tsconfig.json /app/vite.config.ts /app/.env.example ./
 
 USER node

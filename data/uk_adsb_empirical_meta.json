@@ -1,0 +1,12 @@
+{
+  "datasetName": "uk_adsb_empirical_2023_2026.csv",
+  "source": "adsb.lol globe_history (2023–2026) readsb 10s radar heatmaps (ODbL)",
+  "generatedAtIso": "2026-12-08T17:05:18.710Z",
+  "daysHarvested": 183,
+  "daysSkipped": 1,
+  "totalRegionHourObservations": 6558,
+  "dateRangeStart": "2023-03-11",
+  "dateRangeEnd": "2026-12-06",
+  "altitudeFilter": "25 ft – 5,000 ft AMSL airborne (excludes on-ground -123 and >=20,000 ft IFR cruise)",
+  "speedFilter": "<= 165 kt groundspeed for GA/VFR congestion_index (excludes high-speed commercial jet ILS)"
+}

@@ -294,7 +294,7 @@ export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRet
   };
 
   const activeAdsb = getActiveAdsbDataset();
-  const activeAdsbStamp = activeAdsb?.uploadedAtIso ?? null;
+  const activeAdsbStamp = activeAdsb ? `${activeAdsb.datasetName}|${activeAdsb.uploadedAtIso}` : 'simulated';
 
   if (
     !forceRetrain &&
@@ -336,10 +336,33 @@ export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRet
     a.dateIso < b.dateIso ? -1 : a.dateIso > b.dateIso ? 1 : a.hourUtc - b.hourUtc
   );
 
+  // Pre-scan empirical match counts: when sufficient real ADS-B rows exist across
+  // pre-2026 training (>= 300) and 2026 validation (>= 120), train & validate 100%
+  // strictly on real empirical observations without diluting with simulated targets.
+  let availableEmpTrain = 0;
+  let availableEmpVal = 0;
+  if (activeAdsb) {
+    for (let i = 0; i < sorted.length; i++) {
+      const rec = sorted[i];
+      const isVal = rec.dateIso >= validationSplitDate;
+      if (!isVal && rec.dateIso < trainCutoffDate) continue;
+      if (lookupEmpiricalAdsbTarget(rec) !== null) {
+        if (isVal) availableEmpVal += 1;
+        else availableEmpTrain += 1;
+      }
+    }
+  }
+  const strictEmpiricalMode = activeAdsb !== null && availableEmpTrain >= 300 && availableEmpVal >= 120;
+
   for (let i = 0; i < sorted.length; i++) {
     const rec = sorted[i];
     const isVal = rec.dateIso >= validationSplitDate;
     if (!isVal && rec.dateIso < trainCutoffDate) continue;
+
+    const empiricalTarget = lookupEmpiricalAdsbTarget(rec);
+    if (strictEmpiricalMode && empiricalTarget === null) {
+      continue;
+    }
 
     const isWeekend = rec.dayOfWeek === 0 || rec.dayOfWeek === 6;
     const regionPrior = getRegionBaseWeight(rec.regionKey);
@@ -359,7 +382,6 @@ export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRet
       },
       effectiveConfig.includeWeekendInteraction
     );
-    const empiricalTarget = lookupEmpiricalAdsbTarget(rec);
     const target = empiricalTarget ?? simulateCalibratedHistoricalAdsb(rec);
 
     if (!isVal) {

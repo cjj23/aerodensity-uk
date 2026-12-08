@@ -62,6 +62,11 @@ function collectProjectFiles(rootDir: string): Array<{ relPath: string; data: Bu
     walkSrc(srcDir, 'src');
   }
 
+  const dataDir = path.join(rootDir, 'data');
+  if (fs.existsSync(dataDir) && fs.statSync(dataDir).isDirectory()) {
+    walkSrc(dataDir, 'data');
+  }
+
   return results;
 }
 
