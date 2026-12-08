@@ -23,15 +23,16 @@ Currently, the model evaluates **$R^2$**, **MAE**, and **RMSE** across all hours
 ## 2. Prioritized App Improvements
 
 ### A. Data & Modeling Realism
-- [ ] **Improve Hotspot Surge Recall (`≥ 52` High and `≥ 76` Severe)** *(Priority Target)*
-  - **Baseline (2026 Holdout):** `32.5%` Recall / `99.3%` Precision at `≥ 52`; `0%` Recall at `≥ 76` (linear Ridge regression shrinks peak fair-weather surges toward the mean).
+- [ ] **Improve Hotspot Surge Recall (`≥ 52` High and `≥ 76` Severe)** *(Priority Target — Issue #9)*
+  - **Empirical Baseline (2026 Holdout on Real UK ADS-B):** `0.0%` Recall at `≥ 52` (`R² = 0.470`, `Daytime MAE = 10.55`, `Spearman ρ = 0.818`, `Climatology Skill = +15.6%`) — linear additive Ridge regression severely compresses real summer weekend peaks (`residualQ95 = +41.33`).
   - **Options to evaluate against 2026 holdout:**
-    1. **Multiplicative Interaction Features:** Add `daylightBell × VFR suitability` (cloud base, visibility, wind, dry factor) and weekend/seasonal interactions so good weather scales daytime traffic multiplicatively.
+    1. **Multiplicative Interaction Features:** Add `regionPrior × daylightBell × VFR suitability` (cloud base, visibility, wind, dry factor) and weekend/seasonal interactions so good weather scales daytime traffic multiplicatively.
     2. **Peak-Weighted Training / Asymmetric Loss:** Up-weight high-traffic daytime observations (`actual ≥ 52`) during regression fitting so the model prioritizes catching dangerous surges.
     3. **Non-Linear / Tree-Based Model (e.g., Gradient Boosted Trees or Small MLP):** Capture threshold effects (like VFR cloud-base gates and gust cutoffs) that a single linear layer misses.
     4. **Probability / Threshold Calibration:** Tune the alert threshold or add a dedicated surge classifier alongside the `0–100` score.
-- [x] **Real / Uploadable Historical ADS-B Ingestion:** Allow importing aggregated UK ADS-B / OpenSky / CAA airfield movement CSV/JSON datasets (keeping `simulateCalibratedHistoricalAdsb()` as a fallback) so 2026 validation reflects real empirical traffic rather than synthetic targets.
-- [x] **Prediction Uncertainty Bands:** Compute 90% confidence intervals on sector aircraft counts (e.g., `16 ac/25nm (12–21)`) using residual quantiles from the 2026 holdout set.
+- [x] **Real Historical UK ADS-B Dataset (`2023–2026`) & Ingestion (#2):** Harvested `6,558` real UK sub-5,000 ft ADS-B regional-hour observations across 183 stratified days (`2023-03` to `2026-12`) from `adsb.lol` open ODbL `readsb` radar heatmaps (`scripts/fetch-real-uk-adsb.ts` → `data/uk_adsb_empirical_2023_2026.csv`), auto-loaded by default in strict 100% empirical training/validation mode.
+- [ ] **UK Bank Holidays, Airshows & NOTAM Events (#10):** Add calendar flags for UK bank holidays, airshows (Duxford, RIAT, Goodwood), and active NOTAMs/restrictions to `extractFeatureVector()` and `LeftBriefingPanel.tsx`.
+- [x] **Prediction Uncertainty Bands (#3):** Compute 90% confidence intervals on sector aircraft counts (e.g., `16 ac/25nm (12–21)`) using residual quantiles from the 2026 holdout set.
 
 ### B. Operational & Defence / GA User Value
 - [ ] **Wire Up Gemini AI Pre-Flight & Deconfliction Briefing:** `@google/genai` is installed in `package.json` and declared in `metadata.json` (`MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API`), but not yet called in the codebase. Add a `/api/briefing` endpoint to generate concise sortie risk summaries and safer transit window/altitude recommendations.

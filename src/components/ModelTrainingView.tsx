@@ -49,11 +49,11 @@ export function ModelTrainingView({
     try {
       const res = await fetch('/api/adsb/sample.csv');
       if (!res.ok) {
-        throw new Error('Unable to fetch sample ADS-B CSV');
+        throw new Error('Unable to fetch bundled empirical UK ADS-B CSV');
       }
       const csvText = await res.text();
-      await onUploadAdsbDataset('sample-uk-adsb-2025-2026.csv', csvText, currentConfig);
-      setUploadNotice('Loaded sample 2025–2026 UK OpenSky/CAA dataset and recalibrated holdout validation.');
+      await onUploadAdsbDataset('uk_adsb_empirical_2023_2026.csv', csvText, currentConfig);
+      setUploadNotice('Loaded real 2023–2026 UK sub-5,000 ft ADS-B dataset (adsb.lol ODbL) and retrained model.');
     } catch {
       // Error surfaced via top-level banner
     }
@@ -229,16 +229,16 @@ export function ModelTrainingView({
                 className="px-3 py-2 text-xs font-medium rounded border border-slate-700 bg-[#0E131D] hover:border-cyan-500 text-slate-200 hover:text-cyan-200 disabled:opacity-60 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
               >
                 <Database className="w-3.5 h-3.5 text-cyan-400" />
-                <span>Load Sample 2025–2026 UK CSV</span>
+                <span>Load Real 2023–2026 UK ADS-B</span>
               </button>
 
               <a
                 href="/api/adsb/sample.csv"
-                download="sample-uk-adsb-2025-2026.csv"
+                download="uk_adsb_empirical_2023_2026.csv"
                 className="px-3 py-2 text-xs font-medium rounded border border-slate-800 bg-[#0E131D] hover:border-slate-600 text-slate-300 hover:text-white inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>Template CSV</span>
+                <span>Download Real CSV</span>
               </a>
 
               {metrics.adsbDataset && (
@@ -252,7 +252,7 @@ export function ModelTrainingView({
                   className="px-3 py-2 text-xs font-medium rounded border border-red-900/70 bg-red-950/40 hover:bg-red-900/50 text-red-200 disabled:opacity-60 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Reset to Fallback</span>
+                  <span>Compare Simulated Fallback</span>
                 </button>
               )}
             </div>
