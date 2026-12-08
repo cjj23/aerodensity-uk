@@ -23,6 +23,13 @@ Currently, the model evaluates **$R^2$**, **MAE**, and **RMSE** across all hours
 ## 2. Prioritized App Improvements
 
 ### A. Data & Modeling Realism
+- [ ] **Improve Hotspot Surge Recall (`≥ 52` High and `≥ 76` Severe)** *(Priority Target)*
+  - **Baseline (2026 Holdout):** `32.5%` Recall / `99.3%` Precision at `≥ 52`; `0%` Recall at `≥ 76` (linear Ridge regression shrinks peak fair-weather surges toward the mean).
+  - **Options to evaluate against 2026 holdout:**
+    1. **Multiplicative Interaction Features:** Add `daylightBell × VFR suitability` (cloud base, visibility, wind, dry factor) and weekend/seasonal interactions so good weather scales daytime traffic multiplicatively.
+    2. **Peak-Weighted Training / Asymmetric Loss:** Up-weight high-traffic daytime observations (`actual ≥ 52`) during regression fitting so the model prioritizes catching dangerous surges.
+    3. **Non-Linear / Tree-Based Model (e.g., Gradient Boosted Trees or Small MLP):** Capture threshold effects (like VFR cloud-base gates and gust cutoffs) that a single linear layer misses.
+    4. **Probability / Threshold Calibration:** Tune the alert threshold or add a dedicated surge classifier alongside the `0–100` score.
 - [ ] **Real / Uploadable Historical ADS-B Ingestion:** Allow importing aggregated UK ADS-B / OpenSky / CAA airfield movement CSV/JSON datasets (keeping `simulateCalibratedHistoricalAdsb()` as a fallback) so 2026 validation reflects real empirical traffic rather than synthetic targets.
 - [ ] **Prediction Uncertainty Bands:** Compute 90% confidence intervals on sector aircraft counts (e.g., `16 ac/25nm (12–21)`) using residual quantiles from the 2026 holdout set.
 
