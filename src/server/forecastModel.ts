@@ -1,4 +1,5 @@
 import type {
+  AdsbDatasetSummary,
   AltitudeBandId,
   BandForecast,
   FeatureWeightInfo,
@@ -11,9 +12,11 @@ import type {
   SectorHourForecast,
   TrainingConfig,
   UkSector,
+  UncertaintyCalibration,
   ValidationCurvePoint,
 } from '../shared/ukAirspace.ts';
 import { UK_SECTORS } from '../shared/ukAirspace.ts';
+import { getActiveAdsbDataset, lookupEmpiricalAdsbTarget } from './adsbIngestion.ts';
 import {
   getHistorical5YrWeather,
   getRegionBaseWeight,
@@ -44,10 +47,23 @@ const FEATURE_CATALOG: FeatureMeta[] = [
 interface TrainedModelArtifact {
   weights: number[];
   config: TrainingConfig;
+  adsbUploadedAtIso: string | null;
+  residualQ05: number;
+  residualQ95: number;
   metrics: ModelMetrics;
 }
 
 let cachedModelArtifact: TrainedModelArtifact | null = null;
+
+function computeQuantile(sortedValues: number[], q: number): number {
+  if (sortedValues.length === 0) return 0;
+  if (sortedValues.length === 1) return sortedValues[0];
+  const pos = (sortedValues.length - 1) * q;
+  const base = Math.floor(pos);
+  const rest = pos - base;
+  const next = sortedValues[Math.min(sortedValues.length - 1, base + 1)];
+  return sortedValues[base] + rest * (next - sortedValues[base]);
+}
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
@@ -275,9 +291,13 @@ export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRet
     includeWeekendInteraction: config?.includeWeekendInteraction ?? true,
   };
 
+  const activeAdsb = getActiveAdsbDataset();
+  const activeAdsbStamp = activeAdsb?.uploadedAtIso ?? null;
+
   if (
     !forceRetrain &&
     cachedModelArtifact &&
+    cachedModelArtifact.adsbUploadedAtIso === activeAdsbStamp &&
     cachedModelArtifact.config.trainingYears === effectiveConfig.trainingYears &&
     cachedModelArtifact.config.ridgeAlpha === effectiveConfig.ridgeAlpha &&
     cachedModelArtifact.config.includeWeekendInteraction === effectiveConfig.includeWeekendInteraction
@@ -306,6 +326,8 @@ export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRet
   // Climatology baseline lookup from training data: region|month|isWeekend
   const climBuckets = new Map<string, { sum: number; count: number }>();
   let trainYSum = 0;
+  let matchedTrainingSamples = 0;
+  let matchedValidationSamples = 0;
 
   // Sort chronologically for clean date tracking
   const sorted = [...archive.records].sort((a, b) =>
@@ -335,12 +357,14 @@ export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRet
       },
       effectiveConfig.includeWeekendInteraction
     );
-    const target = simulateCalibratedHistoricalAdsb(rec);
+    const empiricalTarget = lookupEmpiricalAdsbTarget(rec);
+    const target = empiricalTarget ?? simulateCalibratedHistoricalAdsb(rec);
 
     if (!isVal) {
       trainX.push(fv);
       trainY.push(target);
       trainYSum += target;
+      if (empiricalTarget !== null) matchedTrainingSamples += 1;
       if (!trainDateStart) trainDateStart = rec.dateIso;
       trainDateEnd = rec.dateIso;
       const climKey = `${rec.regionKey}|${rec.month}|${isWeekend ? 1 : 0}`;
@@ -355,6 +379,7 @@ export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRet
       valX.push(fv);
       valY.push(target);
       valMeta.push(rec);
+      if (empiricalTarget !== null) matchedValidationSamples += 1;
       if (!valDateStart) valDateStart = rec.dateIso;
       valDateEnd = rec.dateIso;
     }
@@ -363,7 +388,7 @@ export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRet
   const weights = fitRidgeRegression(trainX, trainY, effectiveConfig.ridgeAlpha);
   const trainMeanY = trainYSum / Math.max(1, trainY.length);
 
-  // Evaluate out-of-time 2026 holdout validation
+  // Evaluate out-of-time 2026 holdout validation & collect residuals for 90% CI
   const meanY = valY.reduce((acc, v) => acc + v, 0) / Math.max(1, valY.length);
   let ssRes = 0;
   let ssTot = 0;
@@ -381,6 +406,9 @@ export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRet
   let actualHighCount = 0;
   let tpSevere = 0;
   let actualSevereCount = 0;
+
+  const residuals2026Daytime: number[] = [];
+  const residualsAllHoldout: number[] = [];
 
   const monthlyBuckets: Record<number, { actualSum: number; predSum: number; cloudSum: number; count: number }> = {};
   for (let m = 1; m <= 12; m++) {
@@ -405,6 +433,11 @@ export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRet
     const climPred = climBucket && climBucket.count > 0 ? climBucket.sum / climBucket.count : trainMeanY;
     const climDiff = actual - climPred;
     climSsRes += climDiff * climDiff;
+
+    residualsAllHoldout.push(diff);
+    if (rec.dateIso >= '2026-01-01' && (rec.isDay || (rec.hourUtc >= 8 && rec.hourUtc <= 18))) {
+      residuals2026Daytime.push(diff);
+    }
 
     if (rec.hourUtc >= 8 && rec.hourUtc <= 18) {
       dayCount += 1;
@@ -458,6 +491,52 @@ export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRet
   const severeRecallPct = actualSevereCount > 0 ? Number(((tpSevere / actualSevereCount) * 100).toFixed(1)) : 0;
   const rankSpearman = computeSpearmanCorrelation(dayActuals, dayPreds);
 
+  // Calibrate 90% prediction uncertainty bands (5th to 95th percentile) from 2026 holdout residuals
+  const use2026Pool = residuals2026Daytime.length >= 30;
+  const residualPool = [...(use2026Pool ? residuals2026Daytime : residualsAllHoldout)].sort((a, b) => a - b);
+  const rawQ05 = computeQuantile(residualPool, 0.05);
+  const rawQ95 = computeQuantile(residualPool, 0.95);
+  const residualQ05 = Number(Math.min(-2.0, rawQ05).toFixed(2));
+  const residualQ95 = Number(Math.max(2.0, rawQ95).toFixed(2));
+
+  const coveredCount = residualPool.filter((r) => r >= residualQ05 && r <= residualQ95).length;
+  const holdoutCoveragePct =
+    residualPool.length > 0 ? Number(((coveredCount / residualPool.length) * 100).toFixed(1)) : 90.0;
+
+  const uncertainty: UncertaintyCalibration = {
+    confidenceLevelPct: 90,
+    residualQ05,
+    residualQ95,
+    holdoutCoveragePct,
+    holdoutYearLabel: use2026Pool ? '2026 Holdout' : 'Out-of-Time Holdout',
+  };
+
+  const totalMatched = matchedTrainingSamples + matchedValidationSamples;
+  const validationCoveragePct =
+    valX.length > 0 ? Number(((matchedValidationSamples / valX.length) * 100).toFixed(1)) : 0;
+
+  const adsbSource: ModelMetrics['adsbSource'] =
+    !activeAdsb || totalMatched === 0
+      ? 'calibrated-simulated'
+      : matchedValidationSamples >= valX.length * 0.95 && matchedTrainingSamples >= trainX.length * 0.95
+      ? 'empirical-full'
+      : 'empirical-hybrid';
+
+  const adsbDataset: AdsbDatasetSummary | null = activeAdsb
+    ? {
+        datasetName: activeAdsb.datasetName,
+        uploadedAtIso: activeAdsb.uploadedAtIso,
+        format: activeAdsb.format,
+        importedRows: activeAdsb.importedRows,
+        uniqueRegionHours: Object.keys(activeAdsb.hourlyLookup).length,
+        matchedTrainingSamples,
+        matchedValidationSamples,
+        validationCoveragePct,
+        dateRangeStart: activeAdsb.dateRangeStart,
+        dateRangeEnd: activeAdsb.dateRangeEnd,
+      }
+    : null;
+
   const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const validationCurve: ValidationCurvePoint[] = monthNames.map((label, idx) => {
     const b = monthlyBuckets[idx + 1];
@@ -490,6 +569,9 @@ export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRet
   const artifact: TrainedModelArtifact = {
     weights,
     config: effectiveConfig,
+    adsbUploadedAtIso: activeAdsbStamp,
+    residualQ05,
+    residualQ95,
     metrics: {
       r2,
       mae,
@@ -511,6 +593,9 @@ export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRet
       validationDateStart: valDateStart || validationSplitDate,
       validationDateEnd: valDateEnd || archive.endDate,
       weatherSource: archive.source,
+      adsbSource,
+      adsbDataset,
+      uncertainty,
       trainedAtIso: new Date().toISOString(),
       featureWeights,
       validationCurve,
@@ -642,29 +727,49 @@ export async function generateNextDayForecast(config?: Partial<TrainingConfig>, 
         clamp(allScore * (0.58 + 0.56 * sector.glidingAffinity) * highCeilingGate, 1, 99)
       );
 
-      const toCount = (score: number, scale: number) => Math.max(0, Math.round((score / 100) * scale * (0.6 + sector.baseTrafficWeight * 0.6)));
+      // Propagate 2026 holdout 5th/95th residual quantiles into 90% sector confidence intervals
+      const nightDamping = w.isDay ? 1.0 : 0.3;
+      const q05 = model.residualQ05 * sectorMultiplier * nightDamping;
+      const q95 = model.residualQ95 * sectorMultiplier * nightDamping;
+
+      const buildBandForecast = (score: number, scale: number, bandSensitivity: number): BandForecast => {
+        const scoreLow = Math.round(clamp(score + q05 * bandSensitivity, 0, score));
+        const scoreHigh = Math.round(clamp(score + q95 * bandSensitivity, score, 100));
+        const countFactor = (scale / 100) * (0.6 + sector.baseTrafficWeight * 0.6);
+
+        const projectedAircraft = Math.max(0, Math.round(score * countFactor));
+        let projectedAircraftLow = Math.min(
+          projectedAircraft,
+          Math.max(0, Math.round(scoreLow * countFactor))
+        );
+        let projectedAircraftHigh = Math.max(
+          projectedAircraft,
+          Math.round(scoreHigh * countFactor)
+        );
+
+        if (w.isDay && projectedAircraft >= 3 && projectedAircraftLow === projectedAircraft && q05 < -2.5) {
+          projectedAircraftLow = projectedAircraft - 1;
+        }
+        if (w.isDay && projectedAircraft >= 2 && projectedAircraftHigh === projectedAircraft && q95 > 2.5) {
+          projectedAircraftHigh = projectedAircraft + 1;
+        }
+
+        return {
+          congestionScore: score,
+          congestionScoreLow: scoreLow,
+          congestionScoreHigh: scoreHigh,
+          projectedAircraft,
+          projectedAircraftLow,
+          projectedAircraftHigh,
+          densityLabel: densityLabelForScore(score),
+        };
+      };
 
       const bands: Record<AltitudeBandId, BandForecast> = {
-        all: {
-          congestionScore: allScore,
-          projectedAircraft: toCount(allScore, 24),
-          densityLabel: densityLabelForScore(allScore),
-        },
-        sfc_1500: {
-          congestionScore: sfcScore,
-          projectedAircraft: toCount(sfcScore, 11),
-          densityLabel: densityLabelForScore(sfcScore),
-        },
-        '1500_3000': {
-          congestionScore: midScore,
-          projectedAircraft: toCount(midScore, 10),
-          densityLabel: densityLabelForScore(midScore),
-        },
-        '3000_5000': {
-          congestionScore: highScore,
-          projectedAircraft: toCount(highScore, 7),
-          densityLabel: densityLabelForScore(highScore),
-        },
+        all: buildBandForecast(allScore, 24, 1.0),
+        sfc_1500: buildBandForecast(sfcScore, 11, airfieldFactor),
+        '1500_3000': buildBandForecast(midScore, 10, ceilingTransitGate),
+        '3000_5000': buildBandForecast(highScore, 7, highCeilingGate),
       };
 
       hourEntries.push({
@@ -683,6 +788,10 @@ export async function generateNextDayForecast(config?: Partial<TrainingConfig>, 
   for (const bandId of bandIds) {
     for (let h = 0; h < 24; h++) {
       let totalAc = 0;
+      let sumLowDelta = 0;
+      let sumHighDelta = 0;
+      let sqLowDelta = 0;
+      let sqHighDelta = 0;
       let scoreSum = 0;
       let peakScore = -1;
       let peakSectorName = '';
@@ -692,6 +801,12 @@ export async function generateNextDayForecast(config?: Partial<TrainingConfig>, 
         const entry = sectorForecasts[sector.id][h];
         const b = entry.bands[bandId];
         totalAc += b.projectedAircraft;
+        const dLow = b.projectedAircraft - b.projectedAircraftLow;
+        const dHigh = b.projectedAircraftHigh - b.projectedAircraft;
+        sumLowDelta += dLow;
+        sumHighDelta += dHigh;
+        sqLowDelta += dLow * dLow;
+        sqHighDelta += dHigh * dHigh;
         scoreSum += b.congestionScore;
         if (b.congestionScore > peakScore) {
           peakScore = b.congestionScore;
@@ -702,9 +817,15 @@ export async function generateNextDayForecast(config?: Partial<TrainingConfig>, 
         }
       }
 
+      // Combine synoptic regional correlation (65%) + independent local airfield variance (35%)
+      const ukLowSpread = Math.round(0.65 * sumLowDelta + 0.35 * Math.sqrt(sqLowDelta));
+      const ukHighSpread = Math.round(0.65 * sumHighDelta + 0.35 * Math.sqrt(sqHighDelta));
+
       hourlyUkSummary[bandId].push({
         hourUtc: h,
         totalProjectedAircraft: totalAc,
+        totalProjectedAircraftLow: Math.max(0, totalAc - ukLowSpread),
+        totalProjectedAircraftHigh: totalAc + ukHighSpread,
         meanCongestion: Math.round(scoreSum / UK_SECTORS.length),
         peakSectorName,
         peakScore,

@@ -208,7 +208,7 @@ export function CorridorBreakdownView({
                     onClick={() => toggleSort('aircraft')}
                     className="inline-flex items-center gap-1 hover:text-slate-200 whitespace-nowrap"
                   >
-                    Est. Traffic
+                    Est. Traffic (90% CI)
                     <ArrowDownUp className="w-3 h-3" />
                   </button>
                 </th>
@@ -277,7 +277,10 @@ export function CorridorBreakdownView({
                         </div>
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono-tabular text-slate-200 whitespace-nowrap">
-                        {band.projectedAircraft} ac
+                        <span>{band.projectedAircraft} ac/25nm</span>{' '}
+                        <span className="text-slate-400">
+                          ({band.projectedAircraftLow}–{band.projectedAircraftHigh})
+                        </span>
                       </td>
                       <td className={`py-2.5 px-3 font-medium whitespace-nowrap ${cat.textClass}`}>
                         {cat.symbol} {forecast.flightCategory}

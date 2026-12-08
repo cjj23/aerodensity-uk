@@ -2,18 +2,25 @@ import dotenv from 'dotenv';
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  AdsbValidationError,
+  clearAdsbDataset,
+  generateSampleEmpiricalAdsbCsv,
+  ingestAdsbDataset,
+} from './src/server/adsbIngestion.ts';
 import { generateNextDayForecast, trainOrGetModel } from './src/server/forecastModel.ts';
+import { getHistorical5YrWeather } from './src/server/weatherService.ts';
 import { buildProjectZipBuffer } from './src/server/zipExport.ts';
 
 dotenv.config();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 8080;
 const isProduction = process.env.NODE_ENV === 'production';
 
 async function startServer() {
   const app = express();
-  app.use(express.json());
+  app.use(express.json({ limit: '15mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, timestamp: new Date().toISOString() });
@@ -62,6 +69,69 @@ async function startServer() {
       res.status(500).json({
         error: 'Model training failed. Please check server logs.',
       });
+    }
+  });
+
+  app.get('/api/adsb/sample.csv', async (_req, res) => {
+    try {
+      const archive = await getHistorical5YrWeather();
+      const csv = generateSampleEmpiricalAdsbCsv(archive.records);
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="sample-uk-adsb-2025-2026.csv"');
+      res.send(csv);
+    } catch (error) {
+      console.error('Failed to generate sample ADS-B CSV:', error);
+      res.status(500).json({ error: 'Unable to generate sample ADS-B dataset.' });
+    }
+  });
+
+  app.post('/api/adsb/upload', async (req, res) => {
+    try {
+      const { filename, content, config } = req.body ?? {};
+      if (typeof content !== 'string' || !content.trim()) {
+        res.status(400).json({ error: 'Dataset file content is required.' });
+        return;
+      }
+      const safeName = typeof filename === 'string' && filename.trim() ? filename.trim() : 'uk-adsb.csv';
+      ingestAdsbDataset(safeName, content);
+
+      const payload = await generateNextDayForecast(
+        {
+          trainingYears: typeof config?.trainingYears === 'number' ? config.trainingYears : undefined,
+          ridgeAlpha: typeof config?.ridgeAlpha === 'number' ? config.ridgeAlpha : undefined,
+          includeWeekendInteraction:
+            typeof config?.includeWeekendInteraction === 'boolean' ? config.includeWeekendInteraction : undefined,
+        },
+        true
+      );
+      res.json(payload);
+    } catch (error) {
+      if (error instanceof AdsbValidationError) {
+        res.status(400).json({ error: error.message });
+        return;
+      }
+      console.error('Failed to ingest ADS-B dataset:', error);
+      res.status(500).json({ error: 'Failed to ingest ADS-B dataset.' });
+    }
+  });
+
+  app.delete('/api/adsb/dataset', async (req, res) => {
+    try {
+      clearAdsbDataset();
+      const { trainingYears, ridgeAlpha, includeWeekendInteraction } = req.body ?? {};
+      const payload = await generateNextDayForecast(
+        {
+          trainingYears: typeof trainingYears === 'number' ? trainingYears : undefined,
+          ridgeAlpha: typeof ridgeAlpha === 'number' ? ridgeAlpha : undefined,
+          includeWeekendInteraction:
+            typeof includeWeekendInteraction === 'boolean' ? includeWeekendInteraction : undefined,
+        },
+        true
+      );
+      res.json(payload);
+    } catch (error) {
+      console.error('Failed to clear ADS-B dataset:', error);
+      res.status(500).json({ error: 'Failed to reset ADS-B baseline.' });
     }
   });
 

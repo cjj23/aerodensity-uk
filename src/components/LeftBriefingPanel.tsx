@@ -199,18 +199,22 @@ export function LeftBriefingPanel({
                   <span className={`font-mono-tabular text-2xl font-bold ${scoreToTextClass(bandData.congestionScore)}`}>
                     {bandData.congestionScore}
                   </span>
-                  <span className="font-mono-tabular text-xs text-slate-400">/100</span>
+                  <span className="font-mono-tabular text-xs text-slate-400">
+                    /100 ({bandData.congestionScoreLow}–{bandData.congestionScoreHigh})
+                  </span>
                 </div>
                 <div className="mt-0.5 text-xs text-slate-300">{bandData.densityLabel} density</div>
               </div>
 
               <div className="p-3 bg-[#111827] border border-slate-800 rounded">
-                <div className="text-[11px] text-slate-400 uppercase tracking-wider">Est. Traffic</div>
-                <div className="mt-1 flex items-baseline gap-1.5">
+                <div className="text-[11px] text-slate-400 uppercase tracking-wider">Est. Traffic (90% CI)</div>
+                <div className="mt-1 flex items-baseline gap-1.5 flex-wrap">
                   <span className="font-mono-tabular text-2xl font-bold text-slate-100">
                     {bandData.projectedAircraft}
                   </span>
-                  <span className="font-mono-tabular text-xs text-slate-400">ac/25nm</span>
+                  <span className="font-mono-tabular text-xs text-slate-400">
+                    ac/25nm ({bandData.projectedAircraftLow}–{bandData.projectedAircraftHigh})
+                  </span>
                 </div>
                 {catStyle && (
                   <div className={`mt-0.5 text-xs font-medium ${catStyle.textClass}`}>

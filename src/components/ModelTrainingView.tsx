@@ -1,18 +1,63 @@
-import { useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { type ChangeEvent, useRef, useState } from 'react';
+import { Database, Download, RefreshCw, RotateCcw, Upload } from 'lucide-react';
 import type { ModelMetrics, TrainingConfig } from '../shared/ukAirspace';
 
 interface ModelTrainingViewProps {
   metrics: ModelMetrics;
   isTraining: boolean;
   onRetrain: (config: TrainingConfig) => void;
+  onUploadAdsbDataset: (filename: string, content: string, config: TrainingConfig) => Promise<void>;
+  onClearAdsbDataset: (config: TrainingConfig) => void;
 }
 
-export function ModelTrainingView({ metrics, isTraining, onRetrain }: ModelTrainingViewProps) {
+export function ModelTrainingView({
+  metrics,
+  isTraining,
+  onRetrain,
+  onUploadAdsbDataset,
+  onClearAdsbDataset,
+}: ModelTrainingViewProps) {
   const [trainingYears, setTrainingYears] = useState(metrics.trainingYears);
   const [ridgeAlpha, setRidgeAlpha] = useState(metrics.ridgeAlpha);
   const [includeWeekendInteraction, setIncludeWeekendInteraction] = useState(metrics.includeWeekendInteraction);
   const [hoveredMonthIdx, setHoveredMonthIdx] = useState<number | null>(null);
+  const [uploadNotice, setUploadNotice] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const currentConfig: TrainingConfig = {
+    trainingYears,
+    ridgeAlpha,
+    includeWeekendInteraction,
+  };
+
+  const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadNotice(null);
+    try {
+      const content = await file.text();
+      await onUploadAdsbDataset(file.name, content, currentConfig);
+      setUploadNotice(`Ingested ${file.name} and recalibrated model + 90% uncertainty intervals.`);
+    } catch {
+      // Error surfaced via top-level banner
+    }
+  };
+
+  const handleLoadSampleDataset = async () => {
+    setUploadNotice(null);
+    try {
+      const res = await fetch('/api/adsb/sample.csv');
+      if (!res.ok) {
+        throw new Error('Unable to fetch sample ADS-B CSV');
+      }
+      const csvText = await res.text();
+      await onUploadAdsbDataset('sample-uk-adsb-2025-2026.csv', csvText, currentConfig);
+      setUploadNotice('Loaded sample 2025–2026 UK OpenSky/CAA dataset and recalibrated holdout validation.');
+    } catch {
+      // Error surfaced via top-level banner
+    }
+  };
 
   // Seasonal Validation Dual-Line SVG Geometry
   const chartW = 720;
@@ -52,9 +97,24 @@ export function ModelTrainingView({ metrics, isTraining, onRetrain }: ModelTrain
         {/* Top Summary Header */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-4 border-b border-slate-800">
           <div>
-            <h1 className="font-display text-2xl font-semibold text-white tracking-tight">
-              Pre-2026 Training & 2026 Holdout Validation Model
-            </h1>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="font-display text-2xl font-semibold text-white tracking-tight">
+                Pre-2026 Training & 2026 Holdout Validation Model
+              </h1>
+              <span
+                className={`px-2.5 py-0.5 text-[11px] font-mono-tabular font-medium rounded border ${
+                  metrics.adsbSource === 'calibrated-simulated'
+                    ? 'bg-slate-800/80 border-slate-700 text-slate-300'
+                    : 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300'
+                }`}
+              >
+                {metrics.adsbSource === 'calibrated-simulated'
+                  ? 'Target: Simulated CAA/ADS-B Fallback'
+                  : metrics.adsbSource === 'empirical-full'
+                  ? 'Target: Empirical UK ADS-B (100%)'
+                  : 'Target: Empirical UK ADS-B + Fallback'}
+              </span>
+            </div>
             <p className="mt-1 text-sm text-slate-400">
               Train: {metrics.dateRangeStart} to {metrics.dateRangeEnd} · 2026 Holdout: {metrics.validationDateStart} to{' '}
               {metrics.validationDateEnd} ·{' '}
@@ -68,8 +128,8 @@ export function ModelTrainingView({ metrics, isTraining, onRetrain }: ModelTrain
           </div>
         </div>
 
-        {/* 4-Column Quantitative Validation Strip */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {/* 5-Column Quantitative Validation & Uncertainty Strip */}
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
           <div className="p-4 bg-[#0B0F17] border border-slate-800 rounded">
             <div className="text-xs text-slate-400 uppercase tracking-wider">2026 Holdout R² Fit</div>
             <div className="mt-1.5 font-mono-tabular text-2xl font-bold text-cyan-400">
@@ -111,6 +171,125 @@ export function ModelTrainingView({ metrics, isTraining, onRetrain }: ModelTrain
               vs. climatology · Spearman ρ = {metrics.rankSpearman.toFixed(3)}
             </div>
           </div>
+
+          <div className="p-4 bg-[#0B0F17] border border-slate-800 rounded col-span-2 lg:col-span-1">
+            <div className="text-xs text-slate-400 uppercase tracking-wider">90% Residual Quantiles</div>
+            <div className="mt-1.5 font-mono-tabular text-xl font-bold text-amber-300">
+              {metrics.uncertainty.residualQ05.toFixed(1)} / +{metrics.uncertainty.residualQ95.toFixed(1)}{' '}
+              <span className="text-xs font-normal text-slate-400">pts</span>
+            </div>
+            <div className="mt-1 text-xs text-slate-400">
+              {metrics.uncertainty.holdoutYearLabel} ({metrics.uncertainty.holdoutCoveragePct}% cov.)
+            </div>
+          </div>
+        </div>
+
+        {/* Historical UK ADS-B / OpenSky / CAA Ingestion Panel */}
+        <div className="bg-[#0B0F17] border border-slate-800 rounded p-5">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <Database className="w-4 h-4 text-cyan-400 shrink-0" />
+                <h2 className="font-display text-base font-semibold text-white">
+                  Historical UK ADS-B / OpenSky / CAA Movement Ingestion
+                </h2>
+              </div>
+              <p className="text-xs text-slate-400 leading-relaxed max-w-3xl">
+                Upload aggregated UK ADS-B, OpenSky, or CAA airfield movement <code className="text-slate-200">.csv</code> or{' '}
+                <code className="text-slate-200">.json</code> files (<code className="text-slate-300">date</code>, optional{' '}
+                <code className="text-slate-300">hour_utc</code>, <code className="text-slate-300">icao</code> or{' '}
+                <code className="text-slate-300">region</code>, plus <code className="text-slate-300">aircraft_25nm</code>,{' '}
+                <code className="text-slate-300">caa_movements</code>, or <code className="text-slate-300">congestion_index</code>).
+                Unmatched archive hours automatically fall back to the calibrated UK VFR baseline.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".csv,.json,text/csv,application/json"
+                onChange={(e) => void handleFileChange(e)}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={isTraining}
+                onClick={() => fileInputRef.current?.click()}
+                className="px-3.5 py-2 text-xs font-semibold rounded bg-cyan-500 hover:bg-cyan-400 disabled:opacity-60 text-slate-950 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>Upload CSV / JSON</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={isTraining}
+                onClick={() => void handleLoadSampleDataset()}
+                className="px-3 py-2 text-xs font-medium rounded border border-slate-700 bg-[#0E131D] hover:border-cyan-500 text-slate-200 hover:text-cyan-200 disabled:opacity-60 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                <Database className="w-3.5 h-3.5 text-cyan-400" />
+                <span>Load Sample 2025–2026 UK CSV</span>
+              </button>
+
+              <a
+                href="/api/adsb/sample.csv"
+                download="sample-uk-adsb-2025-2026.csv"
+                className="px-3 py-2 text-xs font-medium rounded border border-slate-800 bg-[#0E131D] hover:border-slate-600 text-slate-300 hover:text-white inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Template CSV</span>
+              </a>
+
+              {metrics.adsbDataset && (
+                <button
+                  type="button"
+                  disabled={isTraining}
+                  onClick={() => {
+                    setUploadNotice(null);
+                    onClearAdsbDataset(currentConfig);
+                  }}
+                  className="px-3 py-2 text-xs font-medium rounded border border-red-900/70 bg-red-950/40 hover:bg-red-900/50 text-red-200 disabled:opacity-60 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Reset to Fallback</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {uploadNotice && (
+            <div className="mt-3 px-3 py-2 rounded bg-emerald-950/50 border border-emerald-800/70 text-emerald-200 text-xs">
+              {uploadNotice}
+            </div>
+          )}
+
+          {metrics.adsbDataset && (
+            <div className="mt-3 pt-3 border-t border-slate-800/80 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono-tabular">
+              <div>
+                <span className="text-slate-400 block text-[11px]">Active Dataset</span>
+                <span className="text-slate-100 font-semibold truncate block">{metrics.adsbDataset.datasetName}</span>
+              </div>
+              <div>
+                <span className="text-slate-400 block text-[11px]">Imported Rows / Buckets</span>
+                <span className="text-slate-100 font-semibold">
+                  {metrics.adsbDataset.importedRows.toLocaleString()} rows ({metrics.adsbDataset.uniqueRegionHours.toLocaleString()} hrs)
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-400 block text-[11px]">Empirical Span</span>
+                <span className="text-slate-100 font-semibold">
+                  {metrics.adsbDataset.dateRangeStart} → {metrics.adsbDataset.dateRangeEnd}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-400 block text-[11px]">Holdout Match Coverage</span>
+                <span className="text-emerald-400 font-semibold">
+                  {metrics.adsbDataset.matchedValidationSamples.toLocaleString()} obs ({metrics.adsbDataset.validationCoveragePct}%)
+                </span>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Main 2-Column Interactive Training + Validation Curves */}

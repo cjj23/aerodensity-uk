@@ -76,6 +76,53 @@ export default function App() {
     }
   }, []);
 
+  const handleUploadAdsbDataset = useCallback(async (filename: string, content: string, config?: TrainingConfig) => {
+    setIsTraining(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/adsb/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          filename,
+          content,
+          config: config ?? { trainingYears: 4, ridgeAlpha: 3.5, includeWeekendInteraction: true },
+        }),
+      });
+      const body = (await res.json()) as ForecastResponse & { error?: string };
+      if (!res.ok) {
+        throw new Error(body.error ?? `ADS-B dataset upload failed (${res.status})`);
+      }
+      setData(body);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to ingest ADS-B dataset.');
+      throw err;
+    } finally {
+      setIsTraining(false);
+    }
+  }, []);
+
+  const handleClearAdsbDataset = useCallback(async (config?: TrainingConfig) => {
+    setIsTraining(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/adsb/dataset', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(config ?? { trainingYears: 4, ridgeAlpha: 3.5, includeWeekendInteraction: true }),
+      });
+      if (!res.ok) {
+        throw new Error(`Failed to reset ADS-B baseline (${res.status})`);
+      }
+      const payload = (await res.json()) as ForecastResponse;
+      setData(payload);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to reset ADS-B baseline.');
+    } finally {
+      setIsTraining(false);
+    }
+  }, []);
+
   const handleInspectSectorOnMap = useCallback((sectorId: string) => {
     setSelectedSectorId(sectorId);
     setActiveTab('map');
@@ -256,6 +303,8 @@ export default function App() {
               metrics={data.modelMetrics}
               isTraining={isTraining}
               onRetrain={(cfg) => void handleRetrain(cfg)}
+              onUploadAdsbDataset={handleUploadAdsbDataset}
+              onClearAdsbDataset={(cfg) => void handleClearAdsbDataset(cfg)}
             />
           )}
         </>

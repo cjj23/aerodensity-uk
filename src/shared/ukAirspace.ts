@@ -572,7 +572,11 @@ export interface HourlyWeatherSnapshot {
 
 export interface BandForecast {
   congestionScore: number; // 0-100
+  congestionScoreLow: number; // 5th percentile (90% CI lower bound)
+  congestionScoreHigh: number; // 95th percentile (90% CI upper bound)
   projectedAircraft: number; // estimated aircraft within 25nm radius
+  projectedAircraftLow: number; // 90% CI lower bound aircraft count
+  projectedAircraftHigh: number; // 90% CI upper bound aircraft count
   densityLabel: 'Low' | 'Moderate' | 'High' | 'Severe';
 }
 
@@ -588,10 +592,33 @@ export interface SectorHourForecast {
 export interface HourlyUkSummary {
   hourUtc: number;
   totalProjectedAircraft: number;
+  totalProjectedAircraftLow: number;
+  totalProjectedAircraftHigh: number;
   meanCongestion: number;
   peakSectorName: string;
   peakScore: number;
   vmcSharePct: number;
+}
+
+export interface AdsbDatasetSummary {
+  datasetName: string;
+  uploadedAtIso: string;
+  format: 'csv' | 'json';
+  importedRows: number;
+  uniqueRegionHours: number;
+  matchedTrainingSamples: number;
+  matchedValidationSamples: number;
+  validationCoveragePct: number;
+  dateRangeStart: string;
+  dateRangeEnd: string;
+}
+
+export interface UncertaintyCalibration {
+  confidenceLevelPct: number; // 90
+  residualQ05: number; // 5th percentile holdout residual (actual - pred)
+  residualQ95: number; // 95th percentile holdout residual (actual - pred)
+  holdoutCoveragePct: number; // empirical % of 2026 holdout within [p05, p95]
+  holdoutYearLabel: string;
 }
 
 export interface FeatureWeightInfo {
@@ -640,6 +667,9 @@ export interface ModelMetrics {
   validationDateStart: string;
   validationDateEnd: string;
   weatherSource: 'open-meteo-live' | 'calibrated-fallback';
+  adsbSource: 'calibrated-simulated' | 'empirical-hybrid' | 'empirical-full';
+  adsbDataset: AdsbDatasetSummary | null;
+  uncertainty: UncertaintyCalibration;
   trainedAtIso: string;
   featureWeights: FeatureWeightInfo[];
   validationCurve: ValidationCurvePoint[];

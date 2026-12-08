@@ -30,8 +30,8 @@ Currently, the model evaluates **$R^2$**, **MAE**, and **RMSE** across all hours
     2. **Peak-Weighted Training / Asymmetric Loss:** Up-weight high-traffic daytime observations (`actual ≥ 52`) during regression fitting so the model prioritizes catching dangerous surges.
     3. **Non-Linear / Tree-Based Model (e.g., Gradient Boosted Trees or Small MLP):** Capture threshold effects (like VFR cloud-base gates and gust cutoffs) that a single linear layer misses.
     4. **Probability / Threshold Calibration:** Tune the alert threshold or add a dedicated surge classifier alongside the `0–100` score.
-- [ ] **Real / Uploadable Historical ADS-B Ingestion:** Allow importing aggregated UK ADS-B / OpenSky / CAA airfield movement CSV/JSON datasets (keeping `simulateCalibratedHistoricalAdsb()` as a fallback) so 2026 validation reflects real empirical traffic rather than synthetic targets.
-- [ ] **Prediction Uncertainty Bands:** Compute 90% confidence intervals on sector aircraft counts (e.g., `16 ac/25nm (12–21)`) using residual quantiles from the 2026 holdout set.
+- [x] **Real / Uploadable Historical ADS-B Ingestion:** Allow importing aggregated UK ADS-B / OpenSky / CAA airfield movement CSV/JSON datasets (keeping `simulateCalibratedHistoricalAdsb()` as a fallback) so 2026 validation reflects real empirical traffic rather than synthetic targets.
+- [x] **Prediction Uncertainty Bands:** Compute 90% confidence intervals on sector aircraft counts (e.g., `16 ac/25nm (12–21)`) using residual quantiles from the 2026 holdout set.
 
 ### B. Operational & Defence / GA User Value
 - [ ] **Wire Up Gemini AI Pre-Flight & Deconfliction Briefing:** `@google/genai` is installed in `package.json` and declared in `metadata.json` (`MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API`), but not yet called in the codebase. Add a `/api/briefing` endpoint to generate concise sortie risk summaries and safer transit window/altitude recommendations.
@@ -40,4 +40,4 @@ Currently, the model evaluates **$R^2$**, **MAE**, and **RMSE** across all hours
 - [ ] **Historical Analog Comparison in Left Briefing Panel:** Implement the planned *"5-year weather-vs-ADS-B comparison for similar conditions"* in `src/components/LeftBriefingPanel.tsx` (e.g., *"On 14 similar VMC Saturdays in 2021–2025, Booker averaged 74/100"*).
 
 ### C. Production & Cloud Run Readiness
-- [ ] **Cloud Run Port & Start Script Fixes:** Update `server.ts` to read `Number(process.env.PORT) || 3000` (Cloud Run injects `PORT=8080`), fix `package.json` `"start"` script so it runs cleanly in production without dev-only assumptions, and add a `Dockerfile` for one-command deployment to Google Cloud Run.
+- [x] **Cloud Run Port & Start Script Fixes:** Update `server.ts` to read `Number(process.env.PORT) || 3000` (Cloud Run injects `PORT=8080`), fix `package.json` `"start"` script so it runs cleanly in production without dev-only assumptions, and add a `Dockerfile` for one-command deployment to Google Cloud Run.

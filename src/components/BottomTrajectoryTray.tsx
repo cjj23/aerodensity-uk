@@ -24,7 +24,7 @@ export function BottomTrajectoryTray({
   onTogglePlay,
 }: BottomTrajectoryTrayProps) {
   const current = hourlySummary[selectedHourUtc];
-  const maxAc = Math.max(40, ...hourlySummary.map((h) => h.totalProjectedAircraft));
+  const maxAc = Math.max(40, ...hourlySummary.map((h) => h.totalProjectedAircraftHigh ?? h.totalProjectedAircraft));
 
   // Build SVG polyline points for 24 hours across width 0..1000, height 72
   const width = 960;
@@ -37,10 +37,19 @@ export function BottomTrajectoryTray({
   const points = hourlySummary.map((h, i) => {
     const x = padX + (i / 23) * innerW;
     const y = padY + innerH - (h.totalProjectedAircraft / maxAc) * innerH;
-    return { x, y, summary: h };
+    const yLow = padY + innerH - (h.totalProjectedAircraftLow / maxAc) * innerH;
+    const yHigh = padY + innerH - (h.totalProjectedAircraftHigh / maxAc) * innerH;
+    return { x, y, yLow, yHigh, summary: h };
   });
 
   const polylineStr = points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const ciBandStr =
+    points.length > 0
+      ? [
+          ...points.map((p) => `${p.x.toFixed(1)},${p.yHigh.toFixed(1)}`),
+          ...[...points].reverse().map((p) => `${p.x.toFixed(1)},${p.yLow.toFixed(1)}`),
+        ].join(' ')
+      : '';
   const areaStr =
     points.length > 0
       ? `${points[0].x.toFixed(1)},${height} ${polylineStr} ${points[points.length - 1].x.toFixed(1)},${height}`
@@ -101,6 +110,9 @@ export function BottomTrajectoryTray({
               <span className="font-mono-tabular font-semibold text-slate-100">
                 {current.totalProjectedAircraft} ac
               </span>
+              <span className="font-mono-tabular text-slate-400 ml-1">
+                ({current.totalProjectedAircraftLow}–{current.totalProjectedAircraftHigh} · 90% CI)
+              </span>
             </div>
             <div>
               <span className="text-slate-400 mr-1.5">Mean Index:</span>
@@ -151,6 +163,7 @@ export function BottomTrajectoryTray({
           />
 
           {areaStr && <polygon points={areaStr} fill="url(#ukTrafficArea)" />}
+          {ciBandStr && <polygon points={ciBandStr} fill="#06B6D4" fillOpacity="0.14" />}
           {polylineStr && (
             <polyline
               points={polylineStr}
