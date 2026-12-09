@@ -19,6 +19,7 @@ export function ModelTrainingView({
 }: ModelTrainingViewProps) {
   const [trainingYears, setTrainingYears] = useState(metrics.trainingYears);
   const [ridgeAlpha, setRidgeAlpha] = useState(metrics.ridgeAlpha);
+  const [peakSurgeWeight, setPeakSurgeWeight] = useState(metrics.peakSurgeWeight ?? 2.2);
   const [includeWeekendInteraction, setIncludeWeekendInteraction] = useState(metrics.includeWeekendInteraction);
   const [hoveredMonthIdx, setHoveredMonthIdx] = useState<number | null>(null);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
@@ -27,6 +28,7 @@ export function ModelTrainingView({
   const currentConfig: TrainingConfig = {
     trainingYears,
     ridgeAlpha,
+    peakSurgeWeight,
     includeWeekendInteraction,
   };
 
@@ -351,6 +353,27 @@ export function ModelTrainingView({
                 </div>
               </div>
 
+              <div>
+                <div className="flex items-center justify-between text-xs mb-1.5">
+                  <span className="text-slate-300">Peak Surge Weight (Hotspot Recall)</span>
+                  <span className="font-mono-tabular text-amber-400 font-semibold">{peakSurgeWeight.toFixed(1)}×</span>
+                </div>
+                <input
+                  type="range"
+                  min={1.0}
+                  max={3.5}
+                  step={0.2}
+                  value={peakSurgeWeight}
+                  onChange={(e) => setPeakSurgeWeight(Number(e.target.value))}
+                  className="radar-scrubber w-full"
+                />
+                <div className="flex justify-between text-[11px] font-mono-tabular text-slate-500 mt-1">
+                  <span>1.0× (Flat)</span>
+                  <span>2.2× (Balanced)</span>
+                  <span>3.5× (Max Surge)</span>
+                </div>
+              </div>
+
               <label className="flex items-start gap-2.5 p-3 bg-[#0E131D] border border-slate-800 rounded cursor-pointer">
                 <input
                   type="checkbox"
@@ -374,6 +397,7 @@ export function ModelTrainingView({
                 onRetrain({
                   trainingYears,
                   ridgeAlpha,
+                  peakSurgeWeight,
                   includeWeekendInteraction,
                 })
               }

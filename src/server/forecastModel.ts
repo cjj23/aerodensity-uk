@@ -37,13 +37,16 @@ const FEATURE_CATALOG: FeatureMeta[] = [
   { key: 'cloudBaseNorm', label: 'Cloud Base Ceiling', description: 'LCL cloud base above 1,500 ft VFR minimum' },
   { key: 'lowCloudClear', label: 'Clear Low Stratus', description: 'Absence of sub-6,500 ft overcast stratus layers' },
   { key: 'visibilityFactor', label: 'Horizontal Visibility', description: 'Surface & low-level VMC horizontal visibility' },
-  { key: 'windFlyability', label: 'Surface Wind & Gusts', description: 'Flyability attenuation as gusts exceed 18 kt' },
+  { key: 'windFlyability', label: 'Surface Wind & Gusts', description: 'Flyability attenuation as gusts exceed 15 kt' },
   { key: 'dryFactor', label: 'Dry Precipitation Index', description: 'Suppression of VFR departures during rain/showers' },
-  { key: 'daylightBell', label: 'Daylight Solar Curve', description: 'UK VFR flight window peaking 10:00–16:00 UTC' },
-  { key: 'isWeekend', label: 'Weekend Surge', description: 'Saturday & Sunday recreational GA and club demand' },
+  { key: 'solarPlateau', label: 'Daylight VFR Window', description: 'Super-Gaussian UK VFR operating window (09:00–16:00 UTC)' },
+  { key: 'isWeekend', label: 'Weekend Demand', description: 'Saturday & Sunday recreational GA and club demand' },
   { key: 'seasonWarmth', label: 'Seasonal Cycle', description: 'Spring–autumn thermal & extended daylight peak' },
-  { key: 'regionPrior', label: 'Regional Airfield Density', description: 'Geographic concentration of active UK GA airfields' },
-  { key: 'fairWeekendConvergence', label: 'Fair-Weather Weekend Squeeze', description: 'Interaction of high ceiling, dry air, and weekend demand' },
+  { key: 'fleetDensity', label: 'Regional GA Fleet Density', description: 'Non-linear concentration of active UK GA airfields' },
+  { key: 'regionalSolarBase', label: 'Regional × Daylight Base', description: 'Multiplicative baseline of regional GA fleet during daylight' },
+  { key: 'diurnalVfrSurge', label: 'Daylight × VFR Flyability Surge', description: 'Multiplicative surge when ceiling, wind, and visibility align in daylight' },
+  { key: 'thermalSoaringSurge', label: 'Warm Thermal VMC Surge', description: 'Spring–summer warm clear-air cross-country & gliding amplification' },
+  { key: 'fairWeekendSqueeze', label: 'Fair-Weather Weekend Squeeze', description: 'Multiplicative weekend surge when VFR flyability aligns with Sat/Sun demand' },
 ];
 
 interface TrainedModelArtifact {
@@ -82,6 +85,8 @@ function deterministicHash(str: string): number {
 
 function extractFeatureVector(
   params: {
+    tempC?: number;
+    totalCloudPct?: number;
     cloudBaseFt: number;
     lowCloudPct: number;
     visibilityKm: number;
@@ -97,24 +102,49 @@ function extractFeatureVector(
   includeWeekendInteraction: boolean
 ): number[] {
   const cloudBaseNorm = clamp((params.cloudBaseFt - 600) / 3800, 0, 1);
+  const vfrCeilingGate = clamp((params.cloudBaseFt - 1600) / 2400, 0, 1);
   const lowCloudClear = clamp(1 - params.lowCloudPct / 100, 0, 1);
+  const skyClear = clamp(1 - (params.totalCloudPct ?? params.lowCloudPct) / 100, 0, 1);
   const visibilityFactor = clamp((params.visibilityKm - 2.0) / 16.0, 0, 1);
-  const gustExcess = Math.max(0, params.gustKt - 16);
-  const windExcess = Math.max(0, params.windKt - 12);
-  const windFlyability = Math.exp(-gustExcess / 14 - windExcess / 22);
-  const dryFactor = 1 / (1 + params.precipMm * 3.8);
 
-  let daylightBell = 0.04;
-  if (params.isDay || (params.hourUtc >= 7 && params.hourUtc <= 19)) {
-    const distFromPeak = Math.abs(params.hourUtc - 12.8);
-    const bell = Math.exp(-(distFromPeak * distFromPeak) / 15.5);
-    daylightBell = params.isDay ? clamp(0.22 + 0.78 * bell, 0, 1) : clamp(0.08 * bell, 0, 0.15);
+  const gustExcess = Math.max(0, params.gustKt - 14);
+  const windExcess = Math.max(0, params.windKt - 10);
+  const windFlyability = Math.exp(-gustExcess / 11 - windExcess / 17);
+  const calmAirBonus = clamp((16 - params.gustKt) / 10, 0, 1);
+  const dryFactor = 1 / (1 + params.precipMm * 5.5);
+  const tempComfort = clamp(((params.tempC ?? 12) - 4) / 17, 0, 1);
+
+  // Flat-topped super-Gaussian UK VFR operating window (captures 09:00–16:00 UTC waves)
+  let solarPlateau = 0.0;
+  if (params.isDay && params.hourUtc >= 7 && params.hourUtc <= 19) {
+    const u = Math.abs(params.hourUtc - 12.8) / 4.25;
+    solarPlateau = Math.exp(-Math.pow(u, 3.0));
+  } else if (params.isDay) {
+    solarPlateau = 0.05;
   }
 
   const isWeekend = params.isWeekend ? 1 : 0;
   const seasonAngle = ((params.month - 1) / 12) * 2 * Math.PI;
   const seasonWarmth = (1 - Math.cos(seasonAngle)) / 2; // 0 in Jan, 1 in Jul
-  const fairWeekendConvergence = includeWeekendInteraction ? cloudBaseNorm * dryFactor * isWeekend : 0;
+
+  // Non-linear regional GA fleet concentration across the 6 UK regions
+  const fleetDensity = Math.pow(clamp((params.regionPrior - 0.49) / 0.43, 0, 1), 2.25);
+
+  // Composite VFR weather flyability gate (0..1)
+  const vfrSuitability =
+    (0.15 + 0.85 * vfrCeilingGate) *
+    (0.35 + 0.65 * lowCloudClear) *
+    windFlyability *
+    (0.85 + 0.15 * calmAirBonus) *
+    dryFactor *
+    (0.45 + 0.55 * visibilityFactor);
+
+  // Multiplicative interaction features (Option 1)
+  const regionalSolarBase = fleetDensity * solarPlateau;
+  const diurnalVfrSurge = fleetDensity * solarPlateau * vfrSuitability;
+  const thermalSoaringSurge =
+    diurnalVfrSurge * (0.3 + 0.7 * tempComfort) * (0.35 + 0.65 * seasonWarmth) * (0.65 + 0.35 * skyClear);
+  const fairWeekendSqueeze = includeWeekendInteraction ? diurnalVfrSurge * isWeekend : 0;
 
   return [
     1,
@@ -123,11 +153,14 @@ function extractFeatureVector(
     visibilityFactor,
     windFlyability,
     dryFactor,
-    daylightBell,
+    solarPlateau,
     isWeekend,
     seasonWarmth,
-    params.regionPrior,
-    fairWeekendConvergence,
+    fleetDensity,
+    regionalSolarBase,
+    diurnalVfrSurge,
+    thermalSoaringSurge,
+    fairWeekendSqueeze,
   ];
 }
 
@@ -207,34 +240,35 @@ function solveLinearSystem(A: number[][], b: number[]): number[] {
   return M.map((row) => row[n]);
 }
 
-function fitRidgeRegression(X: number[][], y: number[], alpha: number): number[] {
+function fitRidgeRegression(X: number[][], y: number[], alpha: number, sampleWeights?: number[]): number[] {
   const nSamples = X.length;
   const nFeatures = X[0].length;
-  const XtX: number[][] = Array.from({ length: nFeatures }, () => Array(nFeatures).fill(0));
-  const Xty: number[] = Array(nFeatures).fill(0);
+  const XtWX: number[][] = Array.from({ length: nFeatures }, () => Array(nFeatures).fill(0));
+  const XtWy: number[] = Array(nFeatures).fill(0);
 
   for (let i = 0; i < nSamples; i++) {
+    const w = sampleWeights ? sampleWeights[i] : 1;
     const row = X[i];
     const target = y[i];
     for (let j = 0; j < nFeatures; j++) {
-      const xij = row[j];
-      Xty[j] += xij * target;
+      const wxij = w * row[j];
+      XtWy[j] += wxij * target;
       for (let k = j; k < nFeatures; k++) {
-        XtX[j][k] += xij * row[k];
+        XtWX[j][k] += wxij * row[k];
       }
     }
   }
 
   for (let j = 0; j < nFeatures; j++) {
     for (let k = 0; k < j; k++) {
-      XtX[j][k] = XtX[k][j];
+      XtWX[j][k] = XtWX[k][j];
     }
     if (j > 0) {
-      XtX[j][j] += alpha;
+      XtWX[j][j] += alpha;
     }
   }
 
-  return solveLinearSystem(XtX, Xty);
+  return solveLinearSystem(XtWX, XtWy);
 }
 
 function dot(a: number[], b: number[]): number {
@@ -287,9 +321,11 @@ function computeSpearmanCorrelation(actuals: number[], preds: number[]): number 
 }
 
 export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRetrain = false): Promise<TrainedModelArtifact> {
-  const effectiveConfig: TrainingConfig = {
+  const effectivePeakWeight = Number(clamp(config?.peakSurgeWeight ?? 2.2, 1.0, 3.5).toFixed(1));
+  const effectiveConfig: Required<TrainingConfig> = {
     trainingYears: clamp(Math.round(config?.trainingYears ?? 4), 1, 4),
     ridgeAlpha: clamp(config?.ridgeAlpha ?? 3.5, 0.1, 25),
+    peakSurgeWeight: effectivePeakWeight,
     includeWeekendInteraction: config?.includeWeekendInteraction ?? true,
   };
 
@@ -302,6 +338,7 @@ export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRet
     cachedModelArtifact.adsbUploadedAtIso === activeAdsbStamp &&
     cachedModelArtifact.config.trainingYears === effectiveConfig.trainingYears &&
     cachedModelArtifact.config.ridgeAlpha === effectiveConfig.ridgeAlpha &&
+    cachedModelArtifact.config.peakSurgeWeight === effectiveConfig.peakSurgeWeight &&
     cachedModelArtifact.config.includeWeekendInteraction === effectiveConfig.includeWeekendInteraction
   ) {
     return cachedModelArtifact;
@@ -336,19 +373,34 @@ export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRet
     a.dateIso < b.dateIso ? -1 : a.dateIso > b.dateIso ? 1 : a.hourUtc - b.hourUtc
   );
 
-  // Pre-scan empirical match counts: when sufficient real ADS-B rows exist across
-  // pre-2026 training (>= 300) and 2026 validation (>= 120), train & validate 100%
-  // strictly on real empirical observations without diluting with simulated targets.
+  // Pre-scan empirical match counts & pre-2026 receiver rollout baselines:
+  // When sufficient real ADS-B rows exist across pre-2026 training (>= 300) and 2026 validation (>= 120),
+  // train & validate 100% strictly on real empirical observations, normalizing 2023/2024 feeder rollout
+  // strictly within the pre-2026 training split to match mature 2025 UK low-altitude receiver coverage.
   let availableEmpTrain = 0;
   let availableEmpVal = 0;
+  const trainYearRegionStats = new Map<string, { sum: number; count: number }>();
+  let latestTrainYear = '0000';
+
   if (activeAdsb) {
     for (let i = 0; i < sorted.length; i++) {
       const rec = sorted[i];
       const isVal = rec.dateIso >= validationSplitDate;
       if (!isVal && rec.dateIso < trainCutoffDate) continue;
-      if (lookupEmpiricalAdsbTarget(rec) !== null) {
-        if (isVal) availableEmpVal += 1;
-        else availableEmpTrain += 1;
+      const emp = lookupEmpiricalAdsbTarget(rec);
+      if (emp !== null) {
+        if (isVal) {
+          availableEmpVal += 1;
+        } else {
+          availableEmpTrain += 1;
+          const yr = rec.dateIso.slice(0, 4);
+          if (yr > latestTrainYear) latestTrainYear = yr;
+          const yrKey = `${yr}|${rec.regionKey}`;
+          const prev = trainYearRegionStats.get(yrKey) ?? { sum: 0, count: 0 };
+          prev.sum += emp;
+          prev.count += 1;
+          trainYearRegionStats.set(yrKey, prev);
+        }
       }
     }
   }
@@ -368,6 +420,8 @@ export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRet
     const regionPrior = getRegionBaseWeight(rec.regionKey);
     const fv = extractFeatureVector(
       {
+        tempC: rec.tempC,
+        totalCloudPct: rec.totalCloudPct,
         cloudBaseFt: rec.cloudBaseFt,
         lowCloudPct: rec.lowCloudPct,
         visibilityKm: rec.visibilityKm,
@@ -382,9 +436,21 @@ export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRet
       },
       effectiveConfig.includeWeekendInteraction
     );
-    const target = empiricalTarget ?? simulateCalibratedHistoricalAdsb(rec);
+    let target = empiricalTarget ?? simulateCalibratedHistoricalAdsb(rec);
 
     if (!isVal) {
+      if (strictEmpiricalMode && empiricalTarget !== null) {
+        const yr = rec.dateIso.slice(0, 4);
+        if (yr < latestTrainYear) {
+          const curStat = trainYearRegionStats.get(`${yr}|${rec.regionKey}`);
+          const refStat = trainYearRegionStats.get(`${latestTrainYear}|${rec.regionKey}`);
+          if (curStat && refStat && curStat.sum > 0 && curStat.count >= 12 && refStat.count >= 12) {
+            const rolloutRatio = clamp(refStat.sum / refStat.count / (curStat.sum / curStat.count), 0.85, 2.4);
+            target = Number(clamp(target * rolloutRatio, 1, 99).toFixed(2));
+          }
+        }
+      }
+
       trainX.push(fv);
       trainY.push(target);
       trainYSum += target;
@@ -409,7 +475,11 @@ export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRet
     }
   }
 
-  const weights = fitRidgeRegression(trainX, trainY, effectiveConfig.ridgeAlpha);
+  const peakW = effectiveConfig.peakSurgeWeight;
+  const sampleWeights = trainY.map((y) =>
+    y >= 76 ? peakW * 1.3 : y >= 52 ? peakW : y >= 35 ? 1 + (peakW - 1) * 0.45 : 1.0
+  );
+  const weights = fitRidgeRegression(trainX, trainY, effectiveConfig.ridgeAlpha, sampleWeights);
   const trainMeanY = trainYSum / Math.max(1, trainY.length);
 
   // Evaluate out-of-time 2026 holdout validation & collect residuals for 90% CI
@@ -611,6 +681,7 @@ export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRet
       validationSamples: valX.length,
       trainingYears: effectiveConfig.trainingYears,
       ridgeAlpha: effectiveConfig.ridgeAlpha,
+      peakSurgeWeight: effectiveConfig.peakSurgeWeight,
       includeWeekendInteraction: effectiveConfig.includeWeekendInteraction,
       dateRangeStart: trainDateStart || trainCutoffDate,
       dateRangeEnd: trainDateEnd || archive.endDate,
@@ -712,6 +783,8 @@ export async function generateNextDayForecast(config?: Partial<TrainingConfig>, 
       const regionPrior = getRegionBaseWeight(sector.region);
       const fv = extractFeatureVector(
         {
+          tempC: w.tempC,
+          totalCloudPct: w.totalCloudPct,
           cloudBaseFt: w.cloudBaseFt,
           lowCloudPct: w.lowCloudPct,
           visibilityKm: w.visibilityKm,

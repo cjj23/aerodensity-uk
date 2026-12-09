@@ -661,6 +661,7 @@ export interface ModelMetrics {
   validationSamples: number;
   trainingYears: number;
   ridgeAlpha: number;
+  peakSurgeWeight: number;
   includeWeekendInteraction: boolean;
   dateRangeStart: string;
   dateRangeEnd: string;
@@ -691,6 +692,7 @@ export interface ForecastResponse {
 export interface TrainingConfig {
   trainingYears: number;
   ridgeAlpha: number;
+  peakSurgeWeight?: number;
   includeWeekendInteraction: boolean;
 }
 

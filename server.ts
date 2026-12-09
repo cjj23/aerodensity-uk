@@ -68,11 +68,12 @@ async function startServer() {
 
   app.post('/api/model/train', async (req, res) => {
     try {
-      const { trainingYears, ridgeAlpha, includeWeekendInteraction } = req.body ?? {};
+      const { trainingYears, ridgeAlpha, peakSurgeWeight, includeWeekendInteraction } = req.body ?? {};
       const payload = await generateNextDayForecast(
         {
           trainingYears: typeof trainingYears === 'number' ? trainingYears : undefined,
           ridgeAlpha: typeof ridgeAlpha === 'number' ? ridgeAlpha : undefined,
+          peakSurgeWeight: typeof peakSurgeWeight === 'number' ? peakSurgeWeight : undefined,
           includeWeekendInteraction:
             typeof includeWeekendInteraction === 'boolean' ? includeWeekendInteraction : undefined,
         },
@@ -92,7 +93,7 @@ async function startServer() {
       const archive = await getHistorical5YrWeather();
       const csv = generateSampleEmpiricalAdsbCsv(archive.records);
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-      res.setHeader('Content-Disposition', 'attachment; filename="sample-uk-adsb-2025-2026.csv"');
+      res.setHeader('Content-Disposition', 'attachment; filename="uk_adsb_empirical_2023_2026.csv"');
       res.send(csv);
     } catch (error) {
       console.error('Failed to generate sample ADS-B CSV:', error);
@@ -114,6 +115,7 @@ async function startServer() {
         {
           trainingYears: typeof config?.trainingYears === 'number' ? config.trainingYears : undefined,
           ridgeAlpha: typeof config?.ridgeAlpha === 'number' ? config.ridgeAlpha : undefined,
+          peakSurgeWeight: typeof config?.peakSurgeWeight === 'number' ? config.peakSurgeWeight : undefined,
           includeWeekendInteraction:
             typeof config?.includeWeekendInteraction === 'boolean' ? config.includeWeekendInteraction : undefined,
         },
@@ -133,11 +135,12 @@ async function startServer() {
   app.delete('/api/adsb/dataset', async (req, res) => {
     try {
       clearAdsbDataset();
-      const { trainingYears, ridgeAlpha, includeWeekendInteraction } = req.body ?? {};
+      const { trainingYears, ridgeAlpha, peakSurgeWeight, includeWeekendInteraction } = req.body ?? {};
       const payload = await generateNextDayForecast(
         {
           trainingYears: typeof trainingYears === 'number' ? trainingYears : undefined,
           ridgeAlpha: typeof ridgeAlpha === 'number' ? ridgeAlpha : undefined,
+          peakSurgeWeight: typeof peakSurgeWeight === 'number' ? peakSurgeWeight : undefined,
           includeWeekendInteraction:
             typeof includeWeekendInteraction === 'boolean' ? includeWeekendInteraction : undefined,
         },
