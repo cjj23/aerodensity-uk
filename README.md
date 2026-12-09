@@ -1,12 +1,12 @@
 # AeroDensity UK — Low-Altitude Traffic Forecast (`< 5,000 ft`)
 
-> **Quick Links:** [▶ **Click to Play Official 1080p60 Launch Video**](https://devstar6466-alt.github.io/aerodensity-uk/promo-video.html?autoplay=1) · [🎬 Direct MP4 Stream](https://devstar6466-alt.github.io/aerodensity-uk/aerodensity-uk-youtube-promo.mp4) · [📄 Beginner Onboarding Pack (PDF)](https://devstar6466-alt.github.io/aerodensity-uk/ONBOARDING.pdf) · [📘 Onboarding Markdown](./ONBOARDING.md)
+> **Quick Links:** [▶ **Click to Play Official 1080p60 Launch Video**](https://devstar6466-alt.github.io/aerodensity-uk/promo-video.html?autoplay=1) · [🎬 Direct MP4 Stream](https://devstar6466-alt.github.io/aerodensity-uk/aerodensity-uk-youtube-promo.mp4) · [📋 **Full Project & Handover Summary**](./PROJECT_SUMMARY.md) · [🛡️ JSP 453 & Robust Policy](./POLICY.md) · [📄 Beginner Onboarding Pack (PDF)](https://devstar6466-alt.github.io/aerodensity-uk/ONBOARDING.pdf) · [📘 Onboarding Markdown](./ONBOARDING.md)
 
 [![▶ Click to Play AeroDensity UK Official 1080p60 Launch Film](./aerodensity-uk-youtube-thumbnail.jpg)](https://devstar6466-alt.github.io/aerodensity-uk/promo-video.html?autoplay=1)
 
 AeroDensity UK is a full-stack flight-planning and airspace situational-awareness web application that forecasts next-day aircraft congestion **below 5,000 ft AMSL** across 32 UK General Aviation (GA) airfields, gliding ridges, and controlled-airspace (TMA/CTA) chokepoints.
 
-It combines **real 2023–2026 every-day historical UK sub-5,000 ft ADS-B radar observations** (`48,750` regional-hour samples across `1,360` days from `2023-03-01` to `2026-12-08`), **5 years of UK meteorological reanalysis**, and **next-day hourly UK forecasts** (via Open-Meteo, with an offline calibrated UK meteorological fallback) inside a server-side **Peak-Weighted Ridge Regression** pipeline to project hour-by-hour (`00:00–23:00 UTC`) traffic density across four altitude bands.
+It combines **real 2023–2026 every-day historical UK sub-5,000 ft ADS-B radar observations** (`48,750` regional-hour samples across `1,360` days from `2023-03-01` to `2026-12-08`), **5 years of UK meteorological reanalysis**, **UK Bank Holidays / Airshow / RA(T) NOTAM calendars**, and **next-day hourly UK forecasts** (via Open-Meteo, with an offline calibrated UK meteorological fallback) inside a server-side **Hybrid Ensemble (`GBDT + Peak-Weighted Ridge`, `85.3%` 2026 Holdout $R^2$)** pipeline to project hour-by-hour (`00:00–23:00 UTC`) traffic density across four altitude bands.
 
 > **Disclaimer:** For pre-flight situational awareness, route planning research, and historical trend modeling only. Not certified for operational navigation, ATC separation, or flight-critical safety decisions.
 
