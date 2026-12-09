@@ -117,3 +117,31 @@ aerodensity-uk/
 1. Check open GitHub issues (`gh issue list`) and [IMPROVEMENTS.md](./IMPROVEMENTS.md) to see what's next.
 2. Create a branch, make your changes, and run `npm run lint && npm run build` before committing.
 3. Add a one-line summary to the **Team Change Log** in [README.md](./README.md) when your change lands.
+
+---
+
+## 7. Frequently Asked Questions (FAQ)
+
+**Do I need a Google Maps or Gemini API key to run the app?**  
+No. If `VITE_GOOGLE_MAPS_API_KEY` is omitted, the app automatically falls back to its built-in UK Vector Radar map. Weather data also has an offline calibrated fallback if Open-Meteo is unreachable.
+
+**Why does the first page load take a few seconds?**  
+On startup, `server.ts` warms up the 5-year UK weather cache and trains the Ridge Regression baseline model in the background. Subsequent requests are fast.
+
+**What does the `0–100` Congestion Score mean?**  
+`0–27` is **Low**, `28–51` is **Moderate**, `52–75` is **High**, and `76–100` is **Severe** traffic density within `25 nm` of a sector.
+
+**Why are aircraft counts shown as a range like `16 ac (12–21)`?**  
+The range is a **90% confidence interval** (5th–95th percentile) computed from residual quantiles on the `2026` validation holdout set, showing forecast uncertainty alongside the point estimate.
+
+**Can I use this for real flight navigation or ATC separation?**  
+No. AeroDensity UK is for pre-flight situational awareness, route planning research, and historical trend modeling only. Always use official NOTAMs, Met Office briefings, and ATC clearances for flight decisions.
+
+**How do I test with real ADS-B traffic data instead of simulated data?**  
+Open the **5-Year Model** tab, download the sample CSV (`/api/adsb/sample.csv`), replace it with your own UK ADS-B / OpenSky / CAA movement CSV or JSON, and upload it. You can reset to the built-in baseline anytime.
+
+**How does the Route Planner pick sectors along my A-to-B track?**  
+It projects all 32 UK sectors onto the track between your Departure and Destination, includes sectors within your chosen corridor width (default `±20 nm`), evaluates each at your estimated passage hour (UTC), and checks `±2h` departure shifts and altitude bands to avoid High/Severe peaks.
+
+**Which port does the app run on?**  
+`http://localhost:8080` by default (`PORT` env var in `server.ts`, matching Google Cloud Run).
