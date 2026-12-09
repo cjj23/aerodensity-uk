@@ -1,6 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { useMap } from '@vis.gl/react-google-maps';
-import type { AltitudeBandId, SectorHourForecast, UkSector } from '../shared/ukAirspace';
+import {
+  getLowerAirspaceStyle,
+  type AltitudeBandId,
+  type LowerAirspaceVolume,
+  type SectorHourForecast,
+  type UkSector,
+  volumeIntersectsAltitudeBand,
+} from '../shared/ukAirspace';
 import { scoreToRgb } from '../utils/congestionColor';
 
 export interface SectorPointWithScore {
@@ -16,6 +23,8 @@ interface UkCongestionCanvasOverlayProps {
   altitudeBand: AltitudeBandId;
   showHeatmap: boolean;
   showChokepoints: boolean;
+  showLowerAirspace: boolean;
+  lowerAirspaceVolumes: LowerAirspaceVolume[];
   selectedSectorId: string;
 }
 
@@ -42,6 +51,8 @@ export function UkCongestionCanvasOverlay({
   altitudeBand,
   showHeatmap,
   showChokepoints,
+  showLowerAirspace,
+  lowerAirspaceVolumes,
   selectedSectorId,
 }: UkCongestionCanvasOverlayProps) {
   const map = useMap();
@@ -55,6 +66,8 @@ export function UkCongestionCanvasOverlay({
     altitudeBand,
     showHeatmap,
     showChokepoints,
+    showLowerAirspace,
+    lowerAirspaceVolumes,
     selectedSectorId,
   });
 
@@ -65,6 +78,8 @@ export function UkCongestionCanvasOverlay({
     altitudeBand,
     showHeatmap,
     showChokepoints,
+    showLowerAirspace,
+    lowerAirspaceVolumes,
     selectedSectorId,
   };
 
@@ -124,6 +139,8 @@ export function UkCongestionCanvasOverlay({
           altitudeBand: curBand,
           showHeatmap: curShowHeat,
           showChokepoints: curShowChoke,
+          showLowerAirspace: curShowAirspace,
+          lowerAirspaceVolumes: curAirspace,
           selectedSectorId: curSelectedId,
         } = latestDataRef.current;
 
@@ -246,6 +263,44 @@ export function UkCongestionCanvasOverlay({
             }
           }
         }
+
+        // Draw UK AIP <= 5,000 ft airspace boundaries
+        if (curShowAirspace && curAirspace.length > 0) {
+          for (const vol of curAirspace) {
+            if (!volumeIntersectsAltitudeBand(vol, curBand)) continue;
+            const style = getLowerAirspaceStyle(vol.type);
+            ctx.save();
+            ctx.strokeStyle = style.stroke;
+            ctx.fillStyle = style.fill;
+            ctx.lineWidth = style.lineWidth * scale * 2;
+            if (style.dashed) {
+              ctx.setLineDash([3, 2]);
+            }
+            for (const ring of vol.rings) {
+              if (ring.length < 3) continue;
+              ctx.beginPath();
+              let started = false;
+              for (let i = 0; i < ring.length; i++) {
+                const pt = projection.fromLatLngToDivPixel(new google.maps.LatLng(ring[i][0], ring[i][1]));
+                if (!pt) continue;
+                const px = (pt.x - left) * scale;
+                const py = (pt.y - top) * scale;
+                if (!started) {
+                  ctx.moveTo(px, py);
+                  started = true;
+                } else {
+                  ctx.lineTo(px, py);
+                }
+              }
+              if (started) {
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+              }
+            }
+            ctx.restore();
+          }
+        }
       }
 
       onRemove(): void {
@@ -277,7 +332,7 @@ export function UkCongestionCanvasOverlay({
 
   useEffect(() => {
     overlayRef.current?.draw();
-  }, [sectors, sectorForecasts, selectedHourUtc, altitudeBand, showHeatmap, showChokepoints, selectedSectorId]);
+  }, [sectors, sectorForecasts, selectedHourUtc, altitudeBand, showHeatmap, showChokepoints, showLowerAirspace, lowerAirspaceVolumes, selectedSectorId]);
 
   return null;
 }

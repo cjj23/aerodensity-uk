@@ -23,6 +23,8 @@ interface LeftBriefingPanelProps {
   onToggleAirfields: () => void;
   showChokepoints: boolean;
   onToggleChokepoints: () => void;
+  showLowerAirspace: boolean;
+  onToggleLowerAirspace: () => void;
   onCenterSelectedSector: () => void;
 }
 
@@ -40,6 +42,8 @@ export function LeftBriefingPanel({
   onToggleAirfields,
   showChokepoints,
   onToggleChokepoints,
+  showLowerAirspace,
+  onToggleLowerAirspace,
   onCenterSelectedSector,
 }: LeftBriefingPanelProps) {
   const sector = sectors.find((s) => s.id === selectedSectorId) ?? sectors[0];
@@ -177,7 +181,7 @@ export function LeftBriefingPanel({
             <Layers className="w-3.5 h-3.5 text-slate-400" />
             <span>Radar Layers</span>
           </div>
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
               onClick={onToggleHeatmap}
@@ -210,6 +214,18 @@ export function LeftBriefingPanel({
               }`}
             >
               TMA Rings
+            </button>
+            <button
+              type="button"
+              onClick={onToggleLowerAirspace}
+              className={`px-2 py-1.5 text-xs rounded border transition-colors whitespace-nowrap ${
+                showLowerAirspace
+                  ? 'bg-sky-950/60 border-sky-600/70 text-sky-200'
+                  : 'bg-[#0E131D] border-slate-800/80 text-slate-500 hover:text-slate-300'
+              }`}
+              title="Toggle UK AIP airspace boundaries at or below 5,000 ft"
+            >
+              AIP ≤5,000 ft
             </button>
           </div>
         </div>

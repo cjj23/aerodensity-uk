@@ -29,6 +29,8 @@ Currently, the model evaluates **$R^2$**, **MAE**, and **RMSE** across all hours
     - **Before → After (Real 2026 Holdout):** Hotspot Recall (`≥ 52`): **`0.0%` → `60.0%`** (`81.8%` Precision); Severe Recall (`≥ 76`): **`0.0%` → `44.1%`**; Holdout $R^2$: **`47.0%` → `75.8%`**; Daytime RMSE (`08–18 UTC`): **`17.10` → `11.39` pts** (`-33.4%`); Climatology Skill: **`+15.6%` → `+40.7%`**.
 - [x] **Real Historical UK ADS-B Dataset (`2023–2026`) & Ingestion (#2):** Harvested `6,558` real UK sub-5,000 ft ADS-B regional-hour observations across 183 stratified days (`2023-03` to `2026-12`) from `adsb.lol` open ODbL `readsb` radar heatmaps (`scripts/fetch-real-uk-adsb.ts` → `data/uk_adsb_empirical_2023_2026.csv`), auto-loaded by default in strict 100% empirical training/validation mode.
 - [ ] **UK Bank Holidays, Airshows & NOTAM Events (#10):** Add calendar flags for UK bank holidays, airshows (Duxford, RIAT, Goodwood), and active NOTAMs/restrictions to `extractFeatureVector()` and `LeftBriefingPanel.tsx`.
+  - **Scope Guardrail (FLARM / Gliding):** Because the current `2023–2026` target dataset only captures **ADS-B** traffic (missing most FLARM-only gliders), **do not train against gliding competitions** for now; defer gliding competition features until OGN/FLARM telemetry is integrated in a future phase.
+- [ ] **Future Data Expansion — OGN / FLARM Glider Telemetry:** Integrate Open Glider Network (OGN) / FLARM historical traces alongside ADS-B so sailplanes and BGA Nationals surges are accurately represented in training.
 - [x] **Prediction Uncertainty Bands (#3):** Compute 90% confidence intervals on sector aircraft counts (e.g., `16 ac/25nm (12–21)`) using residual quantiles from the 2026 holdout set.
 
 ### B. Operational & Defence / GA User Value

@@ -1,5 +1,6 @@
 import dotenv from 'dotenv';
 import express from 'express';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -26,6 +27,30 @@ async function startServer() {
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, timestamp: new Date().toISOString() });
+  });
+
+  let cachedLowerAirspaceRaw: string | null = null;
+  app.get('/api/airspace', (_req, res) => {
+    try {
+      if (!cachedLowerAirspaceRaw) {
+        const candidates = [
+          path.resolve(__dirname, 'data/uk_lower_airspace_5000ft.json'),
+          path.resolve(process.cwd(), 'data/uk_lower_airspace_5000ft.json'),
+        ];
+        const found = candidates.find((p) => fs.existsSync(p));
+        if (!found) {
+          res.status(404).json({ error: 'Lower airspace dataset not found.' });
+          return;
+        }
+        cachedLowerAirspaceRaw = fs.readFileSync(found, 'utf8');
+      }
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.send(cachedLowerAirspaceRaw);
+    } catch (error) {
+      console.error('Failed to serve UK lower airspace:', error);
+      res.status(500).json({ error: 'Failed to load UK lower airspace dataset.' });
+    }
   });
 
   app.get('/api/download-source', (_req, res) => {

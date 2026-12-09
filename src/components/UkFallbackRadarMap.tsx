@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LocateFixed, Minus, Plus } from 'lucide-react';
-import type { AltitudeBandId, SectorHourForecast, UkSector } from '../shared/ukAirspace';
+import {
+  getLowerAirspaceStyle,
+  type AltitudeBandId,
+  type LowerAirspaceVolume,
+  type SectorHourForecast,
+  type UkSector,
+  volumeIntersectsAltitudeBand,
+} from '../shared/ukAirspace';
 import { findNearestSector, formatLatLngAviation, scoreToHex, scoreToRgb } from '../utils/congestionColor';
 
 interface UkFallbackRadarMapProps {
@@ -11,6 +18,8 @@ interface UkFallbackRadarMapProps {
   showHeatmap: boolean;
   showAirfields: boolean;
   showChokepoints: boolean;
+  showLowerAirspace: boolean;
+  lowerAirspaceVolumes: LowerAirspaceVolume[];
   selectedSectorId: string;
   onSelectSector: (sectorId: string) => void;
   focusTrigger?: number;
@@ -95,6 +104,8 @@ export function UkFallbackRadarMap({
   showHeatmap,
   showAirfields,
   showChokepoints,
+  showLowerAirspace,
+  lowerAirspaceVolumes,
   selectedSectorId,
   onSelectSector,
   focusTrigger = 0,
@@ -229,6 +240,30 @@ export function UkFallbackRadarMap({
     drawPoly(GB_COASTLINE, '#0E1522', '#263449');
     drawPoly(NI_COASTLINE, '#0E1522', '#263449');
 
+    const activeAirspace =
+      showLowerAirspace && lowerAirspaceVolumes.length > 0
+        ? lowerAirspaceVolumes.filter((v) => volumeIntersectsAltitudeBand(v, altitudeBand))
+        : [];
+
+    // Subtle airspace polygon fills beneath the traffic heatmap
+    if (activeAirspace.length > 0) {
+      for (const vol of activeAirspace) {
+        const style = getLowerAirspaceStyle(vol.type);
+        for (const ring of vol.rings) {
+          if (ring.length < 3) continue;
+          ctx.beginPath();
+          for (let i = 0; i < ring.length; i++) {
+            const p = projectPoint(ring[i][0], ring[i][1], width, height, zoom, center);
+            if (i === 0) ctx.moveTo(p.x, p.y);
+            else ctx.lineTo(p.x, p.y);
+          }
+          ctx.closePath();
+          ctx.fillStyle = style.fill;
+          ctx.fill();
+        }
+      }
+    }
+
     if (showHeatmap) {
       const pts = sectors.map((s) => {
         const p = projectPoint(s.lat, s.lng, width, height, zoom, center);
@@ -323,7 +358,32 @@ export function UkFallbackRadarMap({
         }
       }
     }
-  }, [size, zoom, center, sectors, sectorForecasts, selectedHourUtc, altitudeBand, showHeatmap, showChokepoints, selectedSectorId]);
+
+    // Crisp UK AIP <= 5,000 ft airspace boundaries drawn above heatmap so edges stay legible
+    if (activeAirspace.length > 0) {
+      for (const vol of activeAirspace) {
+        const style = getLowerAirspaceStyle(vol.type);
+        ctx.save();
+        ctx.strokeStyle = style.stroke;
+        ctx.lineWidth = style.lineWidth;
+        if (style.dashed) {
+          ctx.setLineDash([4, 3]);
+        }
+        for (const ring of vol.rings) {
+          if (ring.length < 3) continue;
+          ctx.beginPath();
+          for (let i = 0; i < ring.length; i++) {
+            const p = projectPoint(ring[i][0], ring[i][1], width, height, zoom, center);
+            if (i === 0) ctx.moveTo(p.x, p.y);
+            else ctx.lineTo(p.x, p.y);
+          }
+          ctx.closePath();
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+  }, [size, zoom, center, sectors, sectorForecasts, selectedHourUtc, altitudeBand, showHeatmap, showChokepoints, showLowerAirspace, lowerAirspaceVolumes, selectedSectorId]);
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -454,6 +514,24 @@ export function UkFallbackRadarMap({
           {zoom.toFixed(1)}×
         </div>
       </div>
+
+      {showLowerAirspace && lowerAirspaceVolumes.length > 0 && (
+        <div className="absolute bottom-3 left-3 px-2.5 py-1.5 bg-[#0E131D]/90 border border-slate-800 rounded text-[11px] text-slate-300 flex flex-wrap items-center gap-x-3 gap-y-1 pointer-events-none">
+          <span className="text-slate-400 font-medium">AIP ≤5,000 ft:</span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2.5 h-0.5 bg-sky-400 inline-block" /> CTR/CTA/TMA
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2.5 h-0.5 bg-rose-400 inline-block" /> Danger/Prohib
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2.5 h-0.5 bg-orange-400 inline-block" /> Restricted
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2.5 h-0.5 bg-violet-400 inline-block" /> TMZ/RMZ/Other
+          </span>
+        </div>
+      )}
 
       <div className="absolute top-3 right-3 flex items-start gap-2">
         {fallbackReason && (

@@ -5,7 +5,12 @@ import { CorridorBreakdownView } from './components/CorridorBreakdownView';
 import { LeftBriefingPanel } from './components/LeftBriefingPanel';
 import { ModelTrainingView } from './components/ModelTrainingView';
 import { UkMapStage } from './components/UkMapStage';
-import type { AltitudeBandId, ForecastResponse, TrainingConfig } from './shared/ukAirspace';
+import type {
+  AltitudeBandId,
+  ForecastResponse,
+  LowerAirspaceVolume,
+  TrainingConfig,
+} from './shared/ukAirspace';
 
 type ActiveTab = 'map' | 'corridors' | 'model';
 
@@ -24,6 +29,8 @@ export default function App() {
   const [showHeatmap, setShowHeatmap] = useState(true);
   const [showAirfields, setShowAirfields] = useState(true);
   const [showChokepoints, setShowChokepoints] = useState(true);
+  const [showLowerAirspace, setShowLowerAirspace] = useState(true);
+  const [lowerAirspaceVolumes, setLowerAirspaceVolumes] = useState<LowerAirspaceVolume[]>([]);
   const [isPlaying, setIsPlaying] = useState(false);
 
   const loadForecast = useCallback(async () => {
@@ -46,6 +53,19 @@ export default function App() {
   useEffect(() => {
     void loadForecast();
   }, [loadForecast]);
+
+  useEffect(() => {
+    fetch('/api/airspace')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload: { volumes?: LowerAirspaceVolume[] } | null) => {
+        if (payload?.volumes && Array.isArray(payload.volumes)) {
+          setLowerAirspaceVolumes(payload.volumes);
+        }
+      })
+      .catch(() => {
+        // Non-fatal if lower airspace overlay fails to load
+      });
+  }, []);
 
   useEffect(() => {
     if (!isPlaying) return;
@@ -248,6 +268,8 @@ export default function App() {
                 onToggleAirfields={() => setShowAirfields((v) => !v)}
                 showChokepoints={showChokepoints}
                 onToggleChokepoints={() => setShowChokepoints((v) => !v)}
+                showLowerAirspace={showLowerAirspace}
+                onToggleLowerAirspace={() => setShowLowerAirspace((v) => !v)}
                 onCenterSelectedSector={handleCenterSelectedSector}
               />
 
@@ -261,6 +283,8 @@ export default function App() {
                     showHeatmap={showHeatmap}
                     showAirfields={showAirfields}
                     showChokepoints={showChokepoints}
+                    showLowerAirspace={showLowerAirspace}
+                    lowerAirspaceVolumes={lowerAirspaceVolumes}
                     selectedSectorId={selectedSectorId}
                     onSelectSector={setSelectedSectorId}
                     focusTrigger={focusTrigger}

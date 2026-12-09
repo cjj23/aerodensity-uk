@@ -11,7 +11,12 @@ import {
   useMap,
 } from '@vis.gl/react-google-maps';
 import { LocateFixed, Minus, Plus } from 'lucide-react';
-import type { AltitudeBandId, SectorHourForecast, UkSector } from '../shared/ukAirspace';
+import type {
+  AltitudeBandId,
+  LowerAirspaceVolume,
+  SectorHourForecast,
+  UkSector,
+} from '../shared/ukAirspace';
 import { findNearestSector, formatLatLngAviation, scoreToHex } from '../utils/congestionColor';
 import { UkCongestionCanvasOverlay } from './UkCongestionCanvasOverlay';
 import { UkFallbackRadarMap } from './UkFallbackRadarMap';
@@ -24,6 +29,8 @@ interface UkMapStageProps {
   showHeatmap: boolean;
   showAirfields: boolean;
   showChokepoints: boolean;
+  showLowerAirspace: boolean;
+  lowerAirspaceVolumes: LowerAirspaceVolume[];
   selectedSectorId: string;
   onSelectSector: (sectorId: string) => void;
   focusTrigger: number;
@@ -40,6 +47,8 @@ function RadarMapInner({
   showHeatmap,
   showAirfields,
   showChokepoints,
+  showLowerAirspace,
+  lowerAirspaceVolumes,
   selectedSectorId,
   onSelectSector,
   focusTrigger,
@@ -146,6 +155,8 @@ function RadarMapInner({
         showHeatmap={showHeatmap}
         showAirfields={showAirfields}
         showChokepoints={showChokepoints}
+        showLowerAirspace={showLowerAirspace}
+        lowerAirspaceVolumes={lowerAirspaceVolumes}
         selectedSectorId={selectedSectorId}
         onSelectSector={onSelectSector}
         focusTrigger={focusTrigger}
@@ -183,6 +194,8 @@ function RadarMapInner({
           altitudeBand={altitudeBand}
           showHeatmap={showHeatmap}
           showChokepoints={showChokepoints}
+          showLowerAirspace={showLowerAirspace}
+          lowerAirspaceVolumes={lowerAirspaceVolumes}
           selectedSectorId={selectedSectorId}
         />
 
@@ -280,6 +293,8 @@ export function UkMapStage(props: UkMapStageProps) {
         showHeatmap={props.showHeatmap}
         showAirfields={props.showAirfields}
         showChokepoints={props.showChokepoints}
+        showLowerAirspace={props.showLowerAirspace}
+        lowerAirspaceVolumes={props.lowerAirspaceVolumes}
         selectedSectorId={props.selectedSectorId}
         onSelectSector={props.onSelectSector}
         focusTrigger={props.focusTrigger}

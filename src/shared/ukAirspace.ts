@@ -722,3 +722,78 @@ export interface HistoricalAnalogSummary {
   summaryText: string;
   topAnalogs: HistoricalAnalogExample[];
 }
+
+export type LowerAirspaceType =
+  | 'CTR'
+  | 'CTA'
+  | 'TMA'
+  | 'TMZ'
+  | 'RMZ'
+  | 'DANGER'
+  | 'PROHIBITED'
+  | 'RESTRICTED'
+  | 'D_OTHER';
+
+export interface LowerAirspaceVolume {
+  name: string;
+  type: LowerAirspaceType;
+  airspaceClass: string;
+  lowerFt: number;
+  upperFt: number;
+  lowerLabel: string;
+  upperLabel: string;
+  rings: Array<Array<[number, number]>>;
+}
+
+export interface LowerAirspaceResponse {
+  source: string;
+  maxLowerLimitFt: number;
+  totalVolumes: number;
+  countsByType: Record<string, number>;
+  volumes: LowerAirspaceVolume[];
+}
+
+export function volumeIntersectsAltitudeBand(vol: LowerAirspaceVolume, band: AltitudeBandId): boolean {
+  if (band === 'all') return vol.lowerFt <= 5000;
+  if (band === 'sfc_1500') return vol.lowerFt <= 1500 && vol.upperFt > 0;
+  if (band === '1500_3000') return vol.lowerFt <= 3000 && vol.upperFt > 1500;
+  return vol.lowerFt <= 5000 && vol.upperFt > 3000;
+}
+
+export function getLowerAirspaceStyle(type: LowerAirspaceType): {
+  stroke: string;
+  fill: string;
+  dashed: boolean;
+  lineWidth: number;
+} {
+  if (type === 'CTR' || type === 'CTA' || type === 'TMA') {
+    return {
+      stroke: 'rgba(56, 189, 248, 0.55)',
+      fill: 'rgba(56, 189, 248, 0.06)',
+      dashed: type !== 'CTR',
+      lineWidth: type === 'CTR' ? 1.2 : 0.9,
+    };
+  }
+  if (type === 'DANGER' || type === 'PROHIBITED') {
+    return {
+      stroke: 'rgba(244, 63, 94, 0.65)',
+      fill: 'rgba(244, 63, 94, 0.08)',
+      dashed: false,
+      lineWidth: 1.1,
+    };
+  }
+  if (type === 'RESTRICTED') {
+    return {
+      stroke: 'rgba(251, 146, 60, 0.45)',
+      fill: 'rgba(251, 146, 60, 0.04)',
+      dashed: true,
+      lineWidth: 0.8,
+    };
+  }
+  return {
+    stroke: 'rgba(167, 139, 250, 0.45)',
+    fill: 'rgba(167, 139, 250, 0.04)',
+    dashed: true,
+    lineWidth: 0.8,
+  };
+}
