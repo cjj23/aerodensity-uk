@@ -148,6 +148,7 @@ function RadarMapInner({
         showChokepoints={showChokepoints}
         selectedSectorId={selectedSectorId}
         onSelectSector={onSelectSector}
+        focusTrigger={focusTrigger}
         fallbackReason={mapsErrorReason ?? 'Vector Radar Canvas'}
       />
     );
@@ -281,6 +282,7 @@ export function UkMapStage(props: UkMapStageProps) {
         showChokepoints={props.showChokepoints}
         selectedSectorId={props.selectedSectorId}
         onSelectSector={props.onSelectSector}
+        focusTrigger={props.focusTrigger}
         fallbackReason="Vector Radar Canvas"
       />
     );

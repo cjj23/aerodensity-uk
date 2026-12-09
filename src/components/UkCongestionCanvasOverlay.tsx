@@ -128,10 +128,10 @@ export function UkCongestionCanvasOverlay({
         } = latestDataRef.current;
 
         const zoom = map?.getZoom() ?? 6;
-        // Scale down internal raster buffer for ultra-smooth 60fps IDW interpolation
-        const scale = 0.25;
-        const rw = Math.max(60, Math.round(boxW * scale));
-        const rh = Math.max(60, Math.round(boxH * scale));
+        // Higher-resolution offscreen buffer for crisp localized traffic cores
+        const scale = 0.45;
+        const rw = Math.max(90, Math.round(boxW * scale));
+        const rh = Math.max(90, Math.round(boxH * scale));
 
         if (this.canvas.width !== rw || this.canvas.height !== rh) {
           this.canvas.width = rw;
@@ -169,9 +169,9 @@ export function UkCongestionCanvasOverlay({
           const imgData = ctx.createImageData(rw, rh);
           const data = imgData.data;
 
-          // Influence radius adapts smoothly with map zoom
-          const influencePx = Math.max(16, 26 * Math.pow(1.45, zoom - 6)) * scale * 4;
-          const sigmaSq = influencePx * influencePx * 0.42;
+          // Tighter localized radius for accurate pilot route avoidance around intense cores
+          const influencePx = Math.max(10, 15 * Math.pow(1.65, zoom - 6)) * scale * 2.4;
+          const sigmaSq = influencePx * influencePx * 0.34;
 
           for (let py = 0; py < rh; py++) {
             for (let px = 0; px < rw; px++) {
@@ -199,20 +199,22 @@ export function UkCongestionCanvasOverlay({
                 const dx = px - ps.x;
                 const dy = py - ps.y;
                 const d2 = dx * dx + dy * dy;
-                if (d2 > sigmaSq * 7) continue;
+                if (d2 > sigmaSq * 5.5) continue;
 
                 const w = Math.exp(-d2 / sigmaSq);
                 if (w > maxKernel) maxKernel = w;
-                weightedScoreSum += ps.score * w;
-                weightSum += w;
+                const peakBias = w * (0.7 + 0.6 * (ps.score / 100));
+                weightedScoreSum += ps.score * peakBias;
+                weightSum += peakBias;
               }
 
-              if (weightSum < 0.01) continue;
+              if (weightSum < 0.015 || maxKernel < 0.04) continue;
 
               const score = weightedScoreSum / weightSum;
               const { r, g, b } = scoreToRgb(score);
-              const densityOpacity = 0.24 + 0.48 * Math.min(1, score / 90);
-              const alpha = Math.round(255 * Math.min(0.76, maskStrength * Math.min(1, maxKernel * 1.35) * densityOpacity));
+              const coreFalloff = Math.pow(Math.min(1, maxKernel * 1.35), 1.15);
+              const densityOpacity = 0.28 + 0.54 * Math.min(1, score / 90);
+              const alpha = Math.round(255 * Math.min(0.82, maskStrength * coreFalloff * densityOpacity));
 
               if (alpha > 4) {
                 const idx = (py * rw + px) * 4;
