@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>AeroDensity UK — Presentation Intro Slide</title>
+  <style>
+    @page {
+      size: 16in 9in;
+      margin: 0;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: #04060a;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .slide {
+      width: 100vw;
+      height: 56.25vw;
+      max-height: 100vh;
+      max-width: 177.78vh;
+      background: radial-gradient(circle at 82% 30%, #0e2c42 0%, #07090e 58%, #04060a 100%);
+      position: relative;
+      overflow: hidden;
+      padding: 4.5% 5.5%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      border: 1px solid rgba(34, 211, 238, 0.18);
+    }
+    .grid-bg {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(56, 189, 248, 0.045) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(56, 189, 248, 0.045) 1px, transparent 1px);
+      background-size: 48px 48px;
+      pointer-events: none;
+    }
+    .radar-svg {
+      position: absolute;
+      right: -6%;
+      top: -8%;
+      width: 52%;
+      height: auto;
+      opacity: 0.42;
+      pointer-events: none;
+    }
+    .top-bar {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid rgba(34, 211, 238, 0.25);
+      padding-bottom: 1.4%;
+    }
+    .brand {
+      font-size: clamp(14px, 1.3vw, 22px);
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #22d3ee;
+    }
+    .meta-pill {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: clamp(10px, 0.95vw, 15px);
+      color: #cbd5e1;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 0.45em 1em;
+      border-radius: 999px;
+    }
+    .hero {
+      position: relative;
+      z-index: 2;
+      max-width: 72%;
+    }
+    .kicker {
+      display: inline-block;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: clamp(11px, 1vw, 16px);
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #22d3ee;
+      background: rgba(34, 211, 238, 0.12);
+      border: 1px solid rgba(34, 211, 238, 0.4);
+      padding: 0.4em 0.9em;
+      border-radius: 6px;
+      margin-bottom: 1.6%;
+    }
+    h1 {
+      font-size: clamp(32px, 4.4vw, 72px);
+      font-weight: 850;
+      line-height: 1.06;
+      letter-spacing: -0.025em;
+      margin: 0 0 1.6% 0;
+      color: #ffffff;
+    }
+    h1 span {
+      color: #22d3ee;
+    }
+    .lead {
+      font-size: clamp(14px, 1.55vw, 25px);
+      line-height: 1.45;
+      color: #cbd5e1;
+      margin: 0;
+      max-width: 92%;
+    }
+    .cards {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 2%;
+    }
+    .card {
+      background: rgba(11, 15, 23, 0.88);
+      border: 1px solid rgba(51, 65, 85, 0.85);
+      border-top: 3px solid #22d3ee;
+      border-radius: 10px;
+      padding: 4.5% 5.5%;
+    }
+    .card.amber { border-top-color: #f59e0b; }
+    .card.emerald { border-top-color: #10b981; }
+    .card-tag {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: clamp(10px, 0.9vw, 14px);
+      font-weight: 700;
+      color: #22d3ee;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 4%;
+    }
+    .card.amber .card-tag { color: #fbbf24; }
+    .card.emerald .card-tag { color: #34d399; }
+    .card-title {
+      font-size: clamp(15px, 1.45vw, 24px);
+      font-weight: 750;
+      color: #ffffff;
+      margin-bottom: 3%;
+    }
+    .card-desc {
+      font-size: clamp(11px, 1.05vw, 17px);
+      line-height: 1.4;
+      color: #94a3b8;
+    }
+    .footer-cta {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: linear-gradient(90deg, rgba(6, 182, 212, 0.16), rgba(15, 23, 42, 0.9));
+      border: 1px solid rgba(34, 211, 238, 0.35);
+      border-radius: 10px;
+      padding: 1.4% 2.4%;
+    }
+    .tagline {
+      font-size: clamp(16px, 1.85vw, 30px);
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      color: #ffffff;
+    }
+    .tagline span {
+      color: #22d3ee;
+    }
+    .repo {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: clamp(10px, 1vw, 16px);
+      color: #cbd5e1;
+    }
+  </style>
+</head>
+<body>
+  <div class="slide">
+    <div class="grid-bg"></div>
+
+    <svg class="radar-svg" viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <radialGradient id="sw" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.35"/>
+          <stop offset="100%" stop-color="#22d3ee" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <circle cx="200" cy="200" r="185" fill="none" stroke="#22d3ee" stroke-width="1" stroke-dasharray="4 4"/>
+      <circle cx="200" cy="200" r="135" fill="none" stroke="#38bdf8" stroke-width="0.9" opacity="0.7"/>
+      <circle cx="200" cy="200" r="85" fill="none" stroke="#38bdf8" stroke-width="0.9" opacity="0.6"/>
+      <circle cx="200" cy="200" r="40" fill="none" stroke="#22d3ee" stroke-width="1.2" opacity="0.85"/>
+      <path d="M200,200 L365,115 A185,185 0 0,0 265,26 Z" fill="url(#sw)"/>
+      <circle cx="255" cy="145" r="5" fill="#ef4444"/>
+      <circle cx="255" cy="145" r="13" fill="none" stroke="#ef4444" stroke-width="1.2" opacity="0.8"/>
+      <circle cx="170" cy="122" r="4.5" fill="#f97316"/>
+      <circle cx="282" cy="228" r="4" fill="#10b981"/>
+      <circle cx="132" cy="240" r="4" fill="#22d3ee"/>
+    </svg>
+
+    <div class="top-bar">
+      <div class="brand">AeroDensity UK</div>
+      <div class="meta-pill">32 UK SECTORS · 4 ALTITUDE BANDS · 24H UTC FORECAST</div>
+    </div>
+
+    <div class="hero">
+      <div class="kicker">The Missing Layer in UK Aviation</div>
+      <h1>See the Surge <span>Before You Launch.</span></h1>
+      <p class="lead">
+        10,000+ GA pilots, gliders, and RAF fast jets share UK airspace below 5,000 ft—with zero traffic forecast before takeoff. AeroDensity UK turns 5 years of weather &amp; flight patterns into tomorrow’s congestion radar.
+      </p>
+    </div>
+
+    <div class="cards">
+      <div class="card">
+        <div class="card-tag">01 / Forecast Radar</div>
+        <div class="card-title">Spot Hotspots (0–100)</div>
+        <div class="card-desc">Scrub tomorrow’s 24h UTC traffic wave across 4 altitude bands with 90% confidence intervals.</div>
+      </div>
+      <div class="card amber">
+        <div class="card-tag">02 / Route Deconfliction</div>
+        <div class="card-title">A-to-B VFR Planner</div>
+        <div class="card-desc">Score along-track chokepoints and apply ±2h departure or altitude shifts in one click.</div>
+      </div>
+      <div class="card emerald">
+        <div class="card-tag">03 / Validated ML</div>
+        <div class="card-title">5-Year Ridge Model</div>
+        <div class="card-desc">Trained pre-2026, validated on 2026 holdout data, with live CSV/JSON ADS-B upload.</div>
+      </div>
+    </div>
+
+    <div class="footer-cta">
+      <div class="tagline">Fly safe. Fly efficiently. <span>Fly AeroDensity UK.</span></div>
+      <div class="repo">github.com/devstar6466-alt/aerodensity-uk</div>
+    </div>
+  </div>
+</body>
+</html>
