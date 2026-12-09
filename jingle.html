@@ -193,9 +193,62 @@
         osc.stop(t0 + start + 0.19);
       };
 
-      // Upbeat 4-bar jingle rhythm (128 BPM -> 0.468s per beat)
+      // Sleigh / Jingle Bells shaking on every 8th-note beat
+      const sleighBell = (start, strong = false) => {
+        const dur = 0.14;
+        const bufSize = Math.floor(ctx.sampleRate * dur);
+        const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = strong ? 6800 : 5900;
+        bp.Q.value = 3.5;
+
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(strong ? 0.22 : 0.12, t0 + start);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + start + dur);
+
+        src.connect(bp);
+        bp.connect(g);
+        g.connect(dest);
+        src.start(t0 + start);
+
+        // Metallic jingle bell ring partials
+        [3120, 4680].forEach((bf) => {
+          synthNote(bf, start, 0.12, 'sine', strong ? 0.045 : 0.025, 8000);
+        });
+      };
+
+      // Upbeat 4-bar jingle rhythm + jingle bells (128 BPM -> 0.468s per beat)
       const beat = 0.46875;
-      for (let i = 0; i < 10; i++) kick(i * beat);
+      for (let i = 0; i < 12; i++) kick(i * beat);
+      for (let i = 0; i < 28; i++) sleighBell(i * (beat / 2), i % 2 === 0);
+
+      // Deep jolly synthesized "Ho! Ho! Ho!" formant pulses at the finale (5.7s, 6.2s, 6.7s)
+      [5.70, 6.20, 6.70].forEach((hoStart, idx) => {
+        const pitch = 118 - idx * 10;
+        const osc = ctx.createOscillator();
+        const formant = ctx.createBiquadFilter();
+        const g = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(pitch, t0 + hoStart);
+        osc.frequency.exponentialRampToValueAtTime(pitch * 0.78, t0 + hoStart + 0.34);
+        formant.type = 'bandpass';
+        formant.frequency.value = 520; // warm "oh" vowel formant
+        formant.Q.value = 2.8;
+        g.gain.setValueAtTime(0.001, t0 + hoStart);
+        g.gain.linearRampToValueAtTime(0.32, t0 + hoStart + 0.04);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + hoStart + 0.38);
+        osc.connect(formant);
+        formant.connect(g);
+        g.connect(dest);
+        osc.start(t0 + hoStart);
+        osc.stop(t0 + hoStart + 0.40);
+      });
 
       // Rising synth-brass fanfare + chord hits: D -> A -> G -> A -> D!
       const chords = [
@@ -239,15 +292,24 @@
 
       if (voiceToggle.checked && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel();
+        const voices = window.speechSynthesis.getVoices();
         const utt = new SpeechSynthesisUtterance(
           'Fly safe! Fly efficiently! Fly AeroDensity UK! And have a Merry Christmas!'
         );
         utt.rate = 1.05;
         utt.pitch = 1.08;
+
+        const santa = new SpeechSynthesisUtterance('Ho! Ho! Ho!');
+        santa.rate = 0.78;
+        santa.pitch = 0.45; // deep jolly old man voice
+        const deepVoice = voices.find((v) => /male|daniel|george|david|arthur|oliver/i.test(v.name));
+        if (deepVoice) santa.voice = deepVoice;
+
         window.speechSynthesis.speak(utt);
+        window.speechSynthesis.speak(santa);
       }
 
-      setTimeout(() => animateBars(false), 7200);
+      setTimeout(() => animateBars(false), 7800);
     });
 
     function audioBufferToWav(buffer) {
@@ -277,7 +339,7 @@
 
     wavBtn.addEventListener('click', async () => {
       const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-      const offline = new OfflineCtx(1, 44100 * 7.2, 44100);
+      const offline = new OfflineCtx(1, 44100 * 7.6, 44100);
       const master = offline.createGain();
       master.gain.value = 0.75;
       master.connect(offline.destination);
