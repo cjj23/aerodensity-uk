@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>AeroDensity UK — 30s Intro Video</title>
+  <title>AeroDensity UK — Promo Video (RAF/GA Encounter + App Intro)</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -25,6 +25,7 @@
       border-radius: 12px;
       overflow: hidden;
       box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+      position: relative;
     }
     canvas {
       display: block;
@@ -33,10 +34,25 @@
       aspect-ratio: 16 / 9;
       background: #07090e;
     }
+    .audio-banner {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      background: rgba(6, 182, 212, 0.92);
+      color: #041016;
+      border: none;
+      border-radius: 999px;
+      padding: 7px 14px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+    }
+    .audio-banner.hidden { display: none; }
     .controls {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
       padding: 12px 16px;
       background: #0b0f17;
       border-top: 1px solid #1e293b;
@@ -46,11 +62,12 @@
       color: #f8fafc;
       border: 1px solid #334155;
       border-radius: 6px;
-      padding: 7px 14px;
+      padding: 7px 13px;
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
       transition: background 0.15s, border-color 0.15s;
+      white-space: nowrap;
     }
     button:hover { background: #334155; }
     button.primary {
@@ -77,46 +94,169 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-size: 12px;
       color: #94a3b8;
-      min-width: 92px;
+      min-width: 96px;
       text-align: right;
     }
     .hint {
       margin-top: 10px;
       font-size: 12px;
       color: #64748b;
+      text-align: center;
     }
   </style>
 </head>
 <body>
   <div class="stage-wrap">
     <canvas id="stage" width="1920" height="1080"></canvas>
+    <button id="unmuteBanner" class="audio-banner">🔊 Click for Music</button>
     <div class="controls">
       <button id="playBtn" class="primary">Pause</button>
       <button id="restartBtn">Restart</button>
+      <button id="muteBtn">Mute</button>
       <div class="progress-wrap" id="progressWrap">
         <div class="progress-bar" id="progressBar"></div>
       </div>
-      <div class="time" id="timeLabel">00.0s / 30.0s</div>
+      <div class="time" id="timeLabel">00.0s / 45.0s</div>
       <button id="exportBtn">Export .webm</button>
     </div>
   </div>
-  <div class="hint">30-second 1080p motion intro for AeroDensity UK · Click <strong>Export .webm</strong> to save a video file.</div>
+  <div class="hint">
+    45s 1080p Promo (15s RAF &amp; Private Aircraft Encounter + 30s AeroDensity UK Intro) with synthesized soundtrack · Click <strong>Export .webm</strong> to download with audio.
+  </div>
 
   <script>
     const canvas = document.getElementById('stage');
     const ctx = canvas.getContext('2d');
     const playBtn = document.getElementById('playBtn');
     const restartBtn = document.getElementById('restartBtn');
+    const muteBtn = document.getElementById('muteBtn');
+    const unmuteBanner = document.getElementById('unmuteBanner');
     const exportBtn = document.getElementById('exportBtn');
     const progressWrap = document.getElementById('progressWrap');
     const progressBar = document.getElementById('progressBar');
     const timeLabel = document.getElementById('timeLabel');
 
-    const DURATION = 30.0; // seconds
+    const DURATION = 45.0; // 15s RAF/GA encounter + 30s app intro
     let elapsed = 0;
     let playing = true;
+    let muted = false;
     let lastTs = null;
 
+    // --- Web Audio API Exciting Synth Soundtrack (128 BPM) ---
+    let audioCtx = null;
+    let masterGain = null;
+    let mediaDest = null;
+    let musicTimer = null;
+    let stepIndex = 0;
+
+    const BASS_NOTES = [73.42, 73.42, 87.31, 73.42, 65.41, 65.41, 98.00, 82.41]; // D2, F2, C2, G2, E2
+    const ARP_NOTES = [293.66, 349.23, 440.00, 587.33, 523.25, 440.00, 349.23, 392.00]; // D minor pentatonic/driving
+
+    function ensureAudio() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContext();
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = muted ? 0 : 0.42;
+        mediaDest = audioCtx.createMediaStreamDestination();
+        masterGain.connect(audioCtx.destination);
+        masterGain.connect(mediaDest);
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume().then(() => {
+          unmuteBanner.classList.add('hidden');
+        }).catch(() => {});
+      } else {
+        unmuteBanner.classList.add('hidden');
+      }
+    }
+
+    function playKick(time) {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(135, time);
+      osc.frequency.exponentialRampToValueAtTime(38, time + 0.14);
+      gain.gain.setValueAtTime(0.9, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.18);
+      osc.connect(gain);
+      gain.connect(masterGain);
+      osc.start(time);
+      osc.stop(time + 0.19);
+    }
+
+    function playHat(time, accent = false) {
+      const bufferSize = audioCtx.sampleRate * 0.05;
+      const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+      const src = audioCtx.createBufferSource();
+      src.buffer = buffer;
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'highpass';
+      filter.frequency.value = 6500;
+
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(accent ? 0.22 : 0.10, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.05);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(masterGain);
+      src.start(time);
+    }
+
+    function playSynth(time, freq, dur, type = 'sawtooth', vol = 0.18, cutoff = 1800) {
+      const osc = audioCtx.createOscillator();
+      const filter = audioCtx.createBiquadFilter();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, time);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(cutoff, time);
+      filter.frequency.exponentialRampToValueAtTime(Math.max(240, cutoff * 0.35), time + dur);
+      gain.gain.setValueAtTime(vol, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(masterGain);
+      osc.start(time);
+      osc.stop(time + dur + 0.01);
+    }
+
+    function startMusicLoop() {
+      if (musicTimer) return;
+      const stepMs = (60 / 128 / 2) * 1000; // eighth-note pulse at 128 BPM
+      musicTimer = setInterval(() => {
+        if (!playing || !audioCtx || audioCtx.state !== 'running') return;
+        const now = audioCtx.currentTime;
+        const step = stepIndex % 16;
+
+        // Four-on-the-floor driving kick
+        if (step % 2 === 0) playKick(now);
+        // Off-beat hats
+        playHat(now, step % 2 === 1);
+
+        // Driving bassline
+        const bassFreq = BASS_NOTES[Math.floor(step / 2) % BASS_NOTES.length];
+        playSynth(now, bassFreq, 0.21, 'sawtooth', 0.24, 650);
+
+        // Energetic arpeggio lead (ramps up after 6s and in app scenes)
+        if (elapsed > 3.5) {
+          const arpFreq = ARP_NOTES[step % ARP_NOTES.length];
+          playSynth(now, arpFreq, 0.16, 'triangle', 0.16, 2600);
+        }
+        // Extra high octave shimmer on climax/transitions
+        if ((elapsed > 13.5 && elapsed < 16.5) || elapsed > 38) {
+          const highFreq = ARP_NOTES[(step + 2) % ARP_NOTES.length] * 2;
+          playSynth(now, highFreq, 0.12, 'sine', 0.11, 4200);
+        }
+        stepIndex += 1;
+      }, stepMs);
+    }
+
+    // --- Drawing Helpers ---
     const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
     const easeOut = (t) => 1 - Math.pow(1 - clamp(t), 3);
 
@@ -128,7 +268,6 @@
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 1920, 1080);
 
-      // Subtle grid
       ctx.strokeStyle = 'rgba(56, 189, 248, 0.05)';
       ctx.lineWidth = 1;
       for (let x = 0; x <= 1920; x += 80) {
@@ -137,9 +276,10 @@
       for (let y = 0; y <= 1080; y += 80) {
         ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(1920, y); ctx.stroke();
       }
+    }
 
-      // Top bar
-      ctx.fillStyle = 'rgba(11, 15, 23, 0.85)';
+    function drawHudChrome(t) {
+      ctx.fillStyle = 'rgba(11, 15, 23, 0.82)';
       ctx.fillRect(0, 0, 1920, 76);
       ctx.strokeStyle = 'rgba(34, 211, 238, 0.25)';
       ctx.beginPath(); ctx.moveTo(0, 76); ctx.lineTo(1920, 76); ctx.stroke();
@@ -152,7 +292,6 @@
       ctx.font = '600 18px ui-monospace, monospace';
       ctx.fillText('LOW-ALTITUDE TRAFFIC FORECAST  ·  < 5,000 FT AMSL', 1290, 46);
 
-      // Bottom progress accent
       ctx.fillStyle = 'rgba(34, 211, 238, 0.18)';
       ctx.fillRect(0, 1072, 1920, 8);
       ctx.fillStyle = '#22d3ee';
@@ -234,15 +373,256 @@
       ctx.restore();
     }
 
+    // --- 15s Opening Clip: RAF Fast Jet in sight of Private GA Aircraft ---
+    function drawPrivateAircraft(x, y, scale, t) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+
+      // Fuselage (white & cyan GA livery)
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.moveTo(85, 0);
+      ctx.quadraticCurveTo(40, -14, -65, -8);
+      ctx.lineTo(-95, -42); // tail fin
+      ctx.lineTo(-108, -42);
+      ctx.lineTo(-92, 6);
+      ctx.lineTo(65, 12);
+      ctx.closePath();
+      ctx.fill();
+
+      // Cabin windows
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.roundRect(5, -11, 34, 10, 3);
+      ctx.fill();
+
+      // High wing
+      ctx.fillStyle = '#cbd5e1';
+      ctx.beginPath();
+      ctx.moveTo(-18, -12);
+      ctx.lineTo(36, -12);
+      ctx.lineTo(18, -22);
+      ctx.lineTo(-28, -22);
+      ctx.closePath();
+      ctx.fill();
+
+      // Accent stripe
+      ctx.fillStyle = '#06b6d4';
+      ctx.fillRect(-70, 1, 130, 4);
+
+      // Spinning propeller blur
+      const propR = 22 + 4 * Math.sin(t * 45);
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.75)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(88, -propR);
+      ctx.lineTo(88, propR);
+      ctx.stroke();
+
+      // Nav strobe
+      if (Math.floor(t * 4) % 2 === 0) {
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(-96, -42, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawRafJet(x, y, scale, angleRad, t) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angleRad);
+      ctx.scale(scale, scale);
+
+      // Twin afterburner exhaust glow
+      const flicker = 0.8 + 0.25 * Math.sin(t * 50);
+      const flame = ctx.createLinearGradient(-115, 0, -195 * flicker, 0);
+      flame.addColorStop(0, '#fef08a');
+      flame.addColorStop(0.4, '#f97316');
+      flame.addColorStop(1, 'rgba(239, 68, 68, 0)');
+      ctx.fillStyle = flame;
+      ctx.beginPath();
+      ctx.moveTo(-110, -7);
+      ctx.lineTo(-195 * flicker, 0);
+      ctx.lineTo(-110, 7);
+      ctx.closePath();
+      ctx.fill();
+
+      // Typhoon-style delta wing & fuselage (RAF low-vis grey)
+      ctx.fillStyle = '#64748b';
+      ctx.beginPath();
+      ctx.moveTo(125, 0);      // nose radome
+      ctx.lineTo(55, -10);
+      ctx.lineTo(-65, -72);    // delta wing tip
+      ctx.lineTo(-105, -72);
+      ctx.lineTo(-98, -14);
+      ctx.lineTo(-112, -14);
+      ctx.lineTo(-112, 14);
+      ctx.lineTo(-98, 14);
+      ctx.lineTo(-105, 72);
+      ctx.lineTo(-65, 72);
+      ctx.lineTo(55, 10);
+      ctx.closePath();
+      ctx.fill();
+
+      // Fuselage spine highlight
+      ctx.fillStyle = '#94a3b8';
+      ctx.beginPath();
+      ctx.moveTo(125, 0);
+      ctx.lineTo(45, -8);
+      ctx.lineTo(-105, -8);
+      ctx.lineTo(-105, 8);
+      ctx.lineTo(45, 8);
+      ctx.closePath();
+      ctx.fill();
+
+      // Canards
+      ctx.fillStyle = '#475569';
+      ctx.beginPath();
+      ctx.moveTo(68, -6); ctx.lineTo(45, -26); ctx.lineTo(35, -24); ctx.lineTo(45, -6); ctx.closePath(); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(68, 6); ctx.lineTo(45, 26); ctx.lineTo(35, 24); ctx.lineTo(45, 6); ctx.closePath(); ctx.fill();
+
+      // Bubble canopy
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.ellipse(52, 0, 26, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // RAF Roundel (red/white/blue)
+      const rx = -55, ry = -34;
+      ctx.fillStyle = '#1d4ed8'; ctx.beginPath(); ctx.arc(rx, ry, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#f8fafc'; ctx.beginPath(); ctx.arc(rx, ry, 5.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#dc2626'; ctx.beginPath(); ctx.arc(rx, ry, 2.8, 0, Math.PI * 2); ctx.fill();
+
+      ctx.restore();
+    }
+
+    function renderEncounterClip(t) {
+      // Dramatic UK twilight sky
+      const sky = ctx.createLinearGradient(0, 0, 0, 1080);
+      sky.addColorStop(0, '#040814');
+      sky.addColorStop(0.55, '#0b1d33');
+      sky.addColorStop(0.85, '#172a45');
+      sky.addColorStop(1, '#09111e');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, 1920, 1080);
+
+      // Rolling UK terrain / hills silhouette at bottom
+      ctx.fillStyle = '#05080f';
+      ctx.beginPath();
+      ctx.moveTo(0, 1080);
+      for (let x = 0; x <= 1920; x += 60) {
+        const h = 920 + Math.sin((x + t * 90) * 0.004) * 35 + Math.cos((x + t * 50) * 0.011) * 18;
+        ctx.lineTo(x, h);
+      }
+      ctx.lineTo(1920, 1080);
+      ctx.closePath();
+      ctx.fill();
+
+      // Drifting clouds
+      for (let i = 0; i < 6; i++) {
+        const cx = ((2100 - ((t * (55 + i * 14) + i * 380) % 2400)));
+        const cy = 210 + i * 115;
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.07)';
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, 220, 34, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Private GA aircraft cruising left -> right in foreground-left
+      const gaX = 340 + t * 38;
+      const gaY = 610 + Math.sin(t * 1.4) * 14;
+      drawPrivateAircraft(gaX, gaY, 1.45, t);
+
+      // RAF Typhoon jet sweeping through upper-right in visual sight, banking
+      const rafX = 1780 - t * 92;
+      const rafY = 340 + Math.sin(t * 0.8) * 35;
+      const rafAngle = Math.PI - 0.14 + Math.sin(t * 0.7) * 0.06;
+
+      // Contrail behind RAF jet
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.22)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(rafX + 110, rafY - 12);
+      ctx.lineTo(1920, rafY - 36);
+      ctx.stroke();
+
+      drawRafJet(rafX, rafY, 1.55, rafAngle, t);
+
+      // HUD proximity line & rings between RAF jet and Private GA aircraft
+      const distNm = Math.max(0.6, (2.4 - Math.abs(t - 7.5) * 0.18)).toFixed(1);
+      ctx.save();
+      ctx.setLineDash([8, 8]);
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(gaX + 40, gaY - 10);
+      ctx.lineTo(rafX - 40, rafY + 10);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Target brackets
+      [
+        { x: gaX, y: gaY, label: 'G-AERO · PRIVATE GA · 2,400 FT', color: '#22d3ee' },
+        { x: rafX, y: rafY, label: 'RAF FAST JET · LFA TRANSIT · 2,800 FT', color: '#f97316' },
+      ].forEach((tgt) => {
+        ctx.strokeStyle = tgt.color;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(tgt.x - 125, tgt.y - 68, 250, 136);
+        ctx.fillStyle = tgt.color;
+        ctx.font = '700 15px ui-monospace, monospace';
+        ctx.fillText(tgt.label, tgt.x - 125, tgt.y - 78);
+      });
+
+      const midX = (gaX + rafX) / 2;
+      const midY = (gaY + rafY) / 2;
+      drawPill(midX - 155, midY - 22, `VISUAL PROXIMITY: ${distNm} NM`, '#f59e0b', 'rgba(15, 23, 42, 0.9)', '#fbbf24');
+      ctx.restore();
+
+      // Cinematic narrative captions
+      drawHudChrome(t);
+      ctx.save();
+      ctx.fillStyle = 'rgba(7, 9, 14, 0.78)';
+      ctx.fillRect(0, 865, 1920, 207);
+
+      if (t < 5) {
+        drawPill(90, 895, 'UK LOW-LEVEL AIRSPACE  ·  < 5,000 FT AMSL');
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 42px system-ui, sans-serif';
+        ctx.fillText('RAF fast jets and 10,000+ GA pilots share the same Class G sky.', 90, 995);
+      } else if (t < 10) {
+        drawPill(90, 895, 'THE DECONFLICTION CHALLENGE', '#f97316', 'rgba(249,115,22,0.15)', '#fb923c');
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 42px system-ui, sans-serif';
+        ctx.fillText('See-and-avoid gets harder when fair-weather chokepoints surge.', 90, 995);
+      } else {
+        drawPill(90, 895, 'INTRODUCING AERODENSITY UK', '#10b981', 'rgba(16,185,129,0.15)', '#34d399');
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 42px system-ui, sans-serif';
+        ctx.fillText('What if you could forecast tomorrow’s congestion before launch?', 90, 995);
+      }
+      ctx.restore();
+    }
+
     function renderScene(t) {
+      // 0 - 15s: RAF plane in sight of private aircraft
+      if (t < 15) {
+        renderEncounterClip(t);
+        return;
+      }
+
+      // 15 - 45s: 30s AeroDensity UK app showcase
+      const appT = t - 15;
       drawBackground(t);
+      drawHudChrome(t);
 
-      // SCENE 1 (0 - 6s): The Hook
-      if (t < 6) {
-        const p = easeOut(t / 1.1);
-        drawRadar(1420, 560, 340, t, 0.9);
-
-        // Pulsing UK hotspots
+      // SCENE 1 (15 - 21s): The Hook
+      if (appT < 6) {
+        const p = easeOut(appT / 1.0);
+        drawRadar(1420, 560, 340, appT, 0.9);
         const blips = [
           { x: 1460, y: 510, c: '#ef4444', l: 'BOV-COR 82' },
           { x: 1360, y: 450, c: '#f97316', l: 'EGTB 68' },
@@ -250,50 +630,36 @@
           { x: 1290, y: 600, c: '#10b981', l: 'EGBP 24' },
         ];
         blips.forEach((b, i) => {
-          const pulse = 1 + 0.35 * Math.sin(t * 4 + i);
-          ctx.beginPath();
-          ctx.arc(b.x, b.y, 10 * pulse, 0, Math.PI * 2);
-          ctx.fillStyle = b.c + '44';
-          ctx.fill();
-          ctx.beginPath();
-          ctx.arc(b.x, b.y, 6, 0, Math.PI * 2);
-          ctx.fillStyle = b.c;
-          ctx.fill();
-          ctx.fillStyle = '#e2e8f0';
-          ctx.font = '600 15px ui-monospace, monospace';
-          ctx.fillText(b.l, b.x + 14, b.y + 5);
+          const pulse = 1 + 0.35 * Math.sin(appT * 4 + i);
+          ctx.beginPath(); ctx.arc(b.x, b.y, 10 * pulse, 0, Math.PI * 2); ctx.fillStyle = b.c + '44'; ctx.fill();
+          ctx.beginPath(); ctx.arc(b.x, b.y, 6, 0, Math.PI * 2); ctx.fillStyle = b.c; ctx.fill();
+          ctx.fillStyle = '#e2e8f0'; ctx.font = '600 15px ui-monospace, monospace'; ctx.fillText(b.l, b.x + 14, b.y + 5);
         });
 
         ctx.save();
         ctx.globalAlpha = p;
-        drawPill(90, 230, 'THE PROBLEM');
+        drawPill(90, 230, 'MEET AERODENSITY UK');
         ctx.fillStyle = '#ffffff';
         ctx.font = '800 66px system-ui, sans-serif';
-        ctx.fillText('UK skies below 5,000 ft', 90, 360);
+        ctx.fillText('UK airspace intelligence', 90, 360);
         ctx.fillStyle = '#22d3ee';
-        ctx.fillText('have no traffic forecast.', 90, 442);
-
+        ctx.fillText('below 5,000 ft.', 90, 442);
         ctx.fillStyle = '#cbd5e1';
         ctx.font = '400 28px system-ui, sans-serif';
-        ctx.fillText('Until now. AeroDensity UK predicts tomorrow’s', 90, 530);
-        ctx.fillText('GA, gliding & chokepoint congestion hour by hour.', 90, 572);
-
-        if (t > 2.0) {
-          const p2 = easeOut((t - 2.0) / 0.8);
-          ctx.globalAlpha = p2;
+        ctx.fillText('Next-day hourly traffic forecasts across 32 UK', 90, 530);
+        ctx.fillText('airfields, gliding ridges & TMA chokepoints.', 90, 572);
+        if (appT > 1.8) {
           drawPill(90, 660, '32 UK SECTORS  ·  OPEN-METEO 5-YR  ·  RIDGE ML', '#38bdf8', 'rgba(15,23,42,0.9)', '#e2e8f0');
         }
         ctx.restore();
       }
-
-      // SCENE 2 (6 - 12s): Live Forecast Map & User Telemetry
-      else if (t < 12) {
-        const local = t - 6;
+      // SCENE 2 (21 - 27s): Forecast Map
+      else if (appT < 12) {
+        const local = appT - 6;
         const p = easeOut(local / 0.8);
         ctx.save();
         ctx.globalAlpha = p;
         drawPill(90, 140, '01 / FORECAST MAP & TIMELINE');
-
         ctx.fillStyle = '#ffffff';
         ctx.font = '800 54px system-ui, sans-serif';
         ctx.fillText('See hotspots before you pre-flight.', 90, 255);
@@ -303,91 +669,56 @@
         drawCard(670, 330, 540, 175, '4 ALTITUDE STRATA', 'SFC – 5,000 ft', 'Slice circuits, TMA transit & soaring ridges', '#f59e0b');
         drawCard(1250, 330, 580, 175, '90% CONFIDENCE BANDS', '16 ac (12–21)', 'Calibrated from 2026 holdout residuals', '#10b981');
 
-        // Congestion ramp bar
         ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
         ctx.strokeStyle = '#334155';
-        ctx.beginPath();
-        ctx.roundRect(90, 560, 1740, 180, 12);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = '700 18px ui-monospace, monospace';
+        ctx.beginPath(); ctx.roundRect(90, 560, 1740, 180, 12); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#94a3b8'; ctx.font = '700 18px ui-monospace, monospace';
         ctx.fillText('0–100 CONGESTION INDEX  +  5-YEAR HISTORICAL ANALOGS', 130, 608);
 
-        const tiers = [
+        [
           { label: '0–27  LOW', color: '#10b981' },
           { label: '28–51 MODERATE', color: '#f59e0b' },
           { label: '52–75 HIGH', color: '#f97316' },
           { label: '76–100 SEVERE', color: '#ef4444' },
-        ];
-        tiers.forEach((tier, i) => {
+        ].forEach((tier, i) => {
           const bx = 130 + i * 410;
-          ctx.fillStyle = tier.color;
-          ctx.beginPath();
-          ctx.roundRect(bx, 638, 370, 54, 8);
-          ctx.fill();
-          ctx.fillStyle = '#07090e';
-          ctx.font = '800 20px ui-monospace, monospace';
+          ctx.fillStyle = tier.color; ctx.beginPath(); ctx.roundRect(bx, 638, 370, 54, 8); ctx.fill();
+          ctx.fillStyle = '#07090e'; ctx.font = '800 20px ui-monospace, monospace';
           ctx.fillText(tier.label, bx + 22, 672);
         });
         ctx.restore();
       }
-
-      // SCENE 3 (12 - 18s): A-to-B Route Planner
-      else if (t < 18) {
-        const local = t - 12;
+      // SCENE 3 (27 - 33s): A-to-B Route Planner
+      else if (appT < 18) {
+        const local = appT - 12;
         const p = easeOut(local / 0.8);
         ctx.save();
         ctx.globalAlpha = p;
         drawPill(90, 140, '02 / A-TO-B VFR ROUTE PLANNER');
-
         ctx.fillStyle = '#ffffff';
         ctx.font = '800 54px system-ui, sans-serif';
         ctx.fillText('Deconflict your route in one click.', 90, 255);
 
-        // Route visualization box
         ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
         ctx.strokeStyle = '#334155';
-        ctx.beginPath();
-        ctx.roundRect(90, 320, 1740, 330, 14);
-        ctx.fill();
-        ctx.stroke();
+        ctx.beginPath(); ctx.roundRect(90, 320, 1740, 330, 14); ctx.fill(); ctx.stroke();
 
-        // Track line
         const prog = clamp(local / 2.2);
-        ctx.strokeStyle = '#22d3ee';
-        ctx.lineWidth = 6;
-        ctx.beginPath();
-        ctx.moveTo(220, 480);
-        ctx.lineTo(220 + 1460 * prog, 480);
-        ctx.stroke();
+        ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.moveTo(220, 480); ctx.lineTo(220 + 1460 * prog, 480); ctx.stroke();
 
-        const nodes = [
+        [
           { x: 220, code: 'EGBP', name: 'Kemble (0 nm)', score: local > 2.6 ? '21 LOW' : '44 MOD', c: local > 2.6 ? '#10b981' : '#f59e0b' },
           { x: 710, code: 'EGTB', name: 'Booker (43 nm)', score: local > 2.6 ? '25 LOW' : '64 HIGH', c: local > 2.6 ? '#10b981' : '#f97316' },
           { x: 1190, code: 'BOV-COR', name: 'Bovingdon (54 nm)', score: local > 2.6 ? '24 LOW' : '78 SEVERE', c: local > 2.6 ? '#10b981' : '#ef4444' },
           { x: 1680, code: 'EGSU', name: 'Duxford (85 nm)', score: local > 2.6 ? '19 LOW' : '51 MOD', c: local > 2.6 ? '#10b981' : '#f59e0b' },
-        ];
-        nodes.forEach((n, idx) => {
+        ].forEach((n, idx) => {
           if (prog < idx * 0.25) return;
-          ctx.beginPath();
-          ctx.arc(n.x, 480, 16, 0, Math.PI * 2);
-          ctx.fillStyle = n.c;
-          ctx.fill();
-          ctx.strokeStyle = '#07090e';
-          ctx.lineWidth = 4;
-          ctx.stroke();
-
-          ctx.fillStyle = '#ffffff';
-          ctx.font = '800 24px ui-monospace, monospace';
-          ctx.fillText(n.code, n.x - 40, 425);
-          ctx.fillStyle = '#94a3b8';
-          ctx.font = '400 17px system-ui, sans-serif';
-          ctx.fillText(n.name, n.x - 58, 450);
-          ctx.fillStyle = n.c;
-          ctx.font = '800 20px ui-monospace, monospace';
-          ctx.fillText(n.score, n.x - 45, 535);
+          ctx.beginPath(); ctx.arc(n.x, 480, 16, 0, Math.PI * 2); ctx.fillStyle = n.c; ctx.fill();
+          ctx.strokeStyle = '#07090e'; ctx.lineWidth = 4; ctx.stroke();
+          ctx.fillStyle = '#ffffff'; ctx.font = '800 24px ui-monospace, monospace'; ctx.fillText(n.code, n.x - 40, 425);
+          ctx.fillStyle = '#94a3b8'; ctx.font = '400 17px system-ui, sans-serif'; ctx.fillText(n.name, n.x - 58, 450);
+          ctx.fillStyle = n.c; ctx.font = '800 20px ui-monospace, monospace'; ctx.fillText(n.score, n.x - 45, 535);
         });
 
         if (local > 2.5) {
@@ -397,15 +728,13 @@
         }
         ctx.restore();
       }
-
-      // SCENE 4 (18 - 24s): Rigorous ML & Real Data
-      else if (t < 24) {
-        const local = t - 18;
+      // SCENE 4 (33 - 39s): ML Rigor & Real Data
+      else if (appT < 24) {
+        const local = appT - 18;
         const p = easeOut(local / 0.8);
         ctx.save();
         ctx.globalAlpha = p;
         drawPill(90, 140, '03 / BUILT ON REAL DATA & ML RIGOR');
-
         ctx.fillStyle = '#ffffff';
         ctx.font = '800 54px system-ui, sans-serif';
         ctx.fillText('Zero setup. Real validation.', 90, 255);
@@ -413,19 +742,16 @@
         drawCard(90, 340, 540, 195, 'OUT-OF-TIME VALIDATION', '2026 Holdout', 'Trained on 2021–2025, tested on 2026', '#22d3ee');
         drawCard(680, 340, 540, 195, 'BRING YOUR OWN DATA', 'CSV / JSON', 'Upload UK ADS-B, OpenSky or CAA movements', '#10b981');
         drawCard(1270, 340, 560, 195, 'ZERO-KEY FALLBACKS', 'Built-In Radar', 'Works offline without Google Maps keys', '#38bdf8');
-
         drawPill(90, 620, 'FAST START:  npm install  →  npm run dev  →  http://localhost:8080', '#22d3ee', 'rgba(15, 23, 42, 0.95)', '#e2e8f0');
         ctx.restore();
       }
-
-      // SCENE 5 (24 - 30s): Outro / CTA
+      // SCENE 5 (39 - 45s): Outro
       else {
-        const local = t - 24;
+        const local = appT - 24;
         const p = easeOut(local / 0.9);
-        drawRadar(960, 540, 440, t, 0.45);
+        drawRadar(960, 540, 440, appT, 0.45);
         ctx.save();
         ctx.globalAlpha = p;
-
         ctx.textAlign = 'center';
         drawPill(765, 290, 'AERODENSITY UK');
         ctx.fillStyle = '#ffffff';
@@ -433,7 +759,6 @@
         ctx.fillText('Fly Smarter.', 960, 445);
         ctx.fillStyle = '#22d3ee';
         ctx.fillText('See the Surge Before You Launch.', 960, 535);
-
         ctx.fillStyle = '#cbd5e1';
         ctx.font = '600 26px ui-monospace, monospace';
         ctx.fillText('github.com/devstar6466-alt/aerodensity-uk', 960, 645);
@@ -447,8 +772,9 @@
     function updateUi() {
       const pct = clamp(elapsed / DURATION) * 100;
       progressBar.style.width = `${pct}%`;
-      timeLabel.textContent = `${elapsed.toFixed(1).padStart(4, '0')}s / 30.0s`;
+      timeLabel.textContent = `${elapsed.toFixed(1).padStart(4, '0')}s / 45.0s`;
       playBtn.textContent = playing ? 'Pause' : 'Play';
+      muteBtn.textContent = muted ? 'Unmute' : 'Mute';
     }
 
     function tick(ts) {
@@ -465,17 +791,35 @@
       requestAnimationFrame(tick);
     }
 
+    unmuteBanner.addEventListener('click', () => {
+      ensureAudio();
+      startMusicLoop();
+    });
+
     playBtn.addEventListener('click', () => {
+      ensureAudio();
+      startMusicLoop();
       if (elapsed >= DURATION) elapsed = 0;
       playing = !playing;
     });
 
     restartBtn.addEventListener('click', () => {
+      ensureAudio();
+      startMusicLoop();
       elapsed = 0;
       playing = true;
     });
 
+    muteBtn.addEventListener('click', () => {
+      ensureAudio();
+      startMusicLoop();
+      muted = !muted;
+      if (masterGain) masterGain.gain.value = muted ? 0 : 0.42;
+    });
+
     progressWrap.addEventListener('click', (e) => {
+      ensureAudio();
+      startMusicLoop();
       const rect = progressWrap.getBoundingClientRect();
       elapsed = clamp((e.clientX - rect.left) / rect.width) * DURATION;
       renderScene(elapsed);
@@ -487,16 +831,25 @@
         alert('MediaRecorder is not supported in this browser.');
         return;
       }
+      ensureAudio();
+      startMusicLoop();
+      muted = false;
+      if (masterGain) masterGain.gain.value = 0.42;
+
       exportBtn.disabled = true;
-      exportBtn.textContent = 'Recording 30s...';
+      exportBtn.textContent = 'Recording 45s...';
       elapsed = 0;
       playing = true;
 
-      const stream = canvas.captureStream(30);
-      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
-        ? 'video/webm;codecs=vp9'
+      const videoStream = canvas.captureStream(30);
+      const combinedStream = new MediaStream([
+        ...videoStream.getVideoTracks(),
+        ...(mediaDest ? mediaDest.stream.getAudioTracks() : []),
+      ]);
+      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
+        ? 'video/webm;codecs=vp9,opus'
         : 'video/webm';
-      const recorder = new MediaRecorder(stream, { mimeType });
+      const recorder = new MediaRecorder(combinedStream, { mimeType });
       const chunks = [];
       recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
       recorder.onstop = () => {
@@ -504,7 +857,7 @@
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = 'aerodensity-uk-30s-intro.webm';
+        a.download = 'aerodensity-uk-promo-with-music.webm';
         a.click();
         URL.revokeObjectURL(url);
         exportBtn.disabled = false;
@@ -519,6 +872,12 @@
         }
       }, 200);
     });
+
+    // Try starting audio immediately (shows "Click for Music" pill if browser blocks autoplay)
+    try {
+      ensureAudio();
+      startMusicLoop();
+    } catch (_) {}
 
     requestAnimationFrame(tick);
   </script>
