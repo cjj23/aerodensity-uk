@@ -39,3 +39,9 @@ Currently, the model evaluates **$R^2$**, **MAE**, and **RMSE** across all hours
 
 ### C. Production & Cloud Run Readiness
 - [x] **Cloud Run Port & Start Script Fixes:** Update `server.ts` to read `Number(process.env.PORT) || 3000` (Cloud Run injects `PORT=8080`), fix `package.json` `"start"` script so it runs cleanly in production without dev-only assumptions, and add a `Dockerfile` for one-command deployment to Google Cloud Run.
+
+### D. Day 2 Morning Priorities (`2026-12-09`) — Policy, Training & Service Structure
+- [x] **Full Every-Day UK ADS-B Dataset (`1,360` days / `48,750` obs) & Verification:** Harvested every available day (`2023-03-01` to `2026-12-08`, `99.6%` archive coverage) into `data/uk_adsb_empirical_2023_2026.csv` (`4.1 MB`) and verified `< 2026` training (`36,504` obs) against the full `2026` holdout (`12,030` obs): **Holdout R² `76.1%`**, **Daytime RMSE `10.81` pts**, **Hotspot Recall `55.6%` (`76.9%` Precision)**, **Climatology Skill `+40.4%`**, **Spearman ρ `0.830`**.
+- [ ] **Policy & Governance (Robust Posture vs. JSP 453):** Define and enforce operational/digital policy guardrails, Secure-by-Design controls, provenance/assurance metadata, selectable `robust` vs. `jsp453` profiles, and alignment matrix against UK MOD **JSP 453** (*Digital Policies and Standards for Defence*).
+- [ ] **Model Training — Non-Linear Benchmark:** Add Gradient Boosted Decision Trees (GBDT) / Ridge+GBDT Ensemble benchmark alongside Peak-Weighted Ridge on the `48,750`-row dataset.
+- [ ] **Service Structure & API Architecture *(Revisit next)*:** Refactor monolithic `server.ts` into modular domain services and clean, documented API routes.

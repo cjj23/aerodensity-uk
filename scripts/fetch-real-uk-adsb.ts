@@ -17,6 +17,22 @@ const TARGET_HEATMAP_FILES: Record<string, number> = {
   './heatmap/36.bin.ttf': 18,
   './heatmap/42.bin.ttf': 21,
 };
+const EXPECTED_SYNOPTIC_COUNT = Object.keys(TARGET_HEATMAP_FILES).length;
+
+const ADSBLOL_REPOS = [
+  'adsblol/globe_history_2023',
+  'adsblol/globe_history_2024',
+  'adsblol/globe_history_2025',
+  'adsblol/globe_history_2026',
+] as const;
+
+const RELEASE_INDEX_CACHE_PATH = '/tmp/adsblol_releases_assets_v1.json';
+
+interface RawAssetMeta {
+  name: string;
+  size: number;
+  browser_download_url: string;
+}
 
 interface TarPart {
   name: string;
@@ -30,6 +46,7 @@ interface ReleaseTagEntry {
   repo: string;
   tag: string;
   prio: number;
+  tarAssets?: RawAssetMeta[];
 }
 
 export interface RegionalSynopticObservation {
@@ -54,29 +71,63 @@ function getGhToken(): string {
 
 const GH_TOKEN = getGhToken();
 
-async function fetchWithRetry(url: string, init: RequestInit, retries = 3): Promise<Response> {
+async function fetchWithRetry(url: string, init: RequestInit, retries = 5): Promise<Response> {
   let lastErr: unknown;
   for (let attempt = 0; attempt < retries; attempt++) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 30_000);
+    const timer = setTimeout(() => controller.abort(), 35_000);
     try {
       const res = await fetch(url, { ...init, signal: controller.signal });
       clearTimeout(timer);
-      if (res.status >= 500 && attempt + 1 < retries) {
-        await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+      if ((res.status === 429 || res.status >= 500) && attempt + 1 < retries) {
+        const delayMs = Math.round((450 * Math.pow(1.8, attempt)) + Math.random() * 250);
+        await new Promise((r) => setTimeout(r, delayMs));
         continue;
       }
       return res;
     } catch (err) {
       clearTimeout(timer);
       lastErr = err;
-      await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
+      const delayMs = Math.round((500 * Math.pow(1.8, attempt)) + Math.random() * 250);
+      await new Promise((r) => setTimeout(r, delayMs));
     }
   }
   throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
 }
 
-async function getReleaseParts(repo: string, tag: string): Promise<{ parts: TarPart[]; totalSize: number }> {
+function parseReleaseTagDateAndPrio(tag: string): { dateIso: string; prio: number } | null {
+  if (tag.includes('tmp')) return null;
+  const m = /^v(\d{4})\.(\d{2})\.(\d{2})-planes-readsb-(.+)$/.exec(tag);
+  if (!m) return null;
+  const dateIso = `${m[1]}-${m[2]}-${m[3]}`;
+  if (dateIso < '2023-03-01') return null;
+  const suffix = m[4];
+  const prio = suffix === 'prod-0' ? 0 : suffix.startsWith('prod') ? 1 : suffix.startsWith('staging') ? 2 : 3;
+  return { dateIso, prio };
+}
+
+function filterTarAssets(assets: RawAssetMeta[]): RawAssetMeta[] {
+  return assets
+    .filter((a) => (a.name.endsWith('.tar') || /\.tar\.[a-z]{2}$/.test(a.name)) && !a.name.endsWith('.sha256'))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+async function loadOrFetchReleaseIndex(forceRefresh = false): Promise<Record<string, ReleaseTagEntry>> {
+  if (!forceRefresh && fs.existsSync(RELEASE_INDEX_CACHE_PATH)) {
+    try {
+      const stat = fs.statSync(RELEASE_INDEX_CACHE_PATH);
+      if (Date.now() - stat.mtimeMs < 12 * 3600 * 1000) {
+        const cached = JSON.parse(fs.readFileSync(RELEASE_INDEX_CACHE_PATH, 'utf8')) as Record<string, ReleaseTagEntry>;
+        if (Object.keys(cached).length > 1000) {
+          return cached;
+        }
+      }
+    } catch {
+      // Rebuild cache below
+    }
+  }
+
+  console.log('Indexing adsb.lol 2023–2026 GitHub releases (paginated 100/page)...');
   const headers: Record<string, string> = {
     Accept: 'application/vnd.github+json',
     'User-Agent': 'aerodensity-uk-adsb-harvester',
@@ -85,30 +136,84 @@ async function getReleaseParts(repo: string, tag: string): Promise<{ parts: TarP
     headers.Authorization = `Bearer ${GH_TOKEN}`;
   }
 
-  const apiRes = await fetchWithRetry(`https://api.github.com/repos/${repo}/releases/tags/${tag}`, { headers });
-  if (!apiRes.ok) {
-    throw new Error(`GitHub release lookup failed (${apiRes.status}) for ${repo}@${tag}`);
-  }
-  const releaseJson = (await apiRes.json()) as {
-    assets: Array<{ name: string; size: number; browser_download_url: string }>;
-  };
+  const byDate: Record<string, ReleaseTagEntry> = {};
 
-  const tarAssets = releaseJson.assets
-    .filter((a) => (a.name.endsWith('.tar') || /\.tar\.[a-z]{2}$/.test(a.name)) && !a.name.endsWith('.sha256'))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  for (const repo of ADSBLOL_REPOS) {
+    for (let page = 1; page <= 15; page++) {
+      const url = `https://api.github.com/repos/${repo}/releases?per_page=100&page=${page}`;
+      const res = await fetchWithRetry(url, { headers });
+      if (!res.ok) {
+        throw new Error(`GitHub releases list failed (${res.status}) for ${repo} page ${page}`);
+      }
+      const list = (await res.json()) as Array<{
+        tag_name: string;
+        assets: RawAssetMeta[];
+      }>;
+      if (!Array.isArray(list) || list.length === 0) break;
+
+      for (const rel of list) {
+        const parsed = parseReleaseTagDateAndPrio(rel.tag_name);
+        if (!parsed) continue;
+        const tarAssets = filterTarAssets(rel.assets ?? []);
+        if (tarAssets.length === 0) continue;
+
+        const existing = byDate[parsed.dateIso];
+        if (!existing || parsed.prio < existing.prio) {
+          byDate[parsed.dateIso] = {
+            repo,
+            tag: rel.tag_name,
+            prio: parsed.prio,
+            tarAssets,
+          };
+        }
+      }
+
+      if (list.length < 100) break;
+    }
+  }
+
+  try {
+    fs.writeFileSync(RELEASE_INDEX_CACHE_PATH, JSON.stringify(byDate), 'utf8');
+  } catch {
+    // Non-fatal
+  }
+  console.log(`Indexed ${Object.keys(byDate).length} daily UK/global radar archives (>= 2023-03-01).`);
+  return byDate;
+}
+
+async function getReleaseParts(entry: ReleaseTagEntry): Promise<{ parts: TarPart[]; totalSize: number }> {
+  let tarAssets = entry.tarAssets;
+
+  if (!tarAssets || tarAssets.length === 0) {
+    const headers: Record<string, string> = {
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'aerodensity-uk-adsb-harvester',
+    };
+    if (GH_TOKEN) {
+      headers.Authorization = `Bearer ${GH_TOKEN}`;
+    }
+
+    const apiRes = await fetchWithRetry(`https://api.github.com/repos/${entry.repo}/releases/tags/${entry.tag}`, {
+      headers,
+    });
+    if (!apiRes.ok) {
+      throw new Error(`GitHub release lookup failed (${apiRes.status}) for ${entry.repo}@${entry.tag}`);
+    }
+    const releaseJson = (await apiRes.json()) as { assets: RawAssetMeta[] };
+    tarAssets = filterTarAssets(releaseJson.assets ?? []);
+  }
 
   if (tarAssets.length === 0) {
-    throw new Error(`No .tar.* assets in ${repo}@${tag}`);
+    throw new Error(`No .tar.* assets in ${entry.repo}@${entry.tag}`);
   }
 
-  // Resolve CDN redirect URLs in parallel
+  // Resolve fresh signed CDN redirect URLs right before byte-range reads
   const resolved = await Promise.all(
     tarAssets.map(async (asset) => {
       const r = await fetchWithRetry(asset.browser_download_url, {
         headers: { Range: 'bytes=0-0', 'User-Agent': 'aerodensity-uk-adsb-harvester' },
         redirect: 'follow',
       });
-      // Drain 1 byte so socket returns to keep-alive pool
       await r.arrayBuffer();
       return { name: asset.name, size: asset.size, cdnUrl: r.url };
     })
@@ -206,7 +311,6 @@ async function locateHeatmapFiles(
           if (nm.startsWith('./heatmap/') || nm.startsWith('./acas/')) return 'heatmap_or_after';
         }
       }
-      // No ustar header inside 256 KB => landed inside a ~15 MB ./heatmap/*.bin.ttf file!
       return 'heatmap_or_after';
     };
 
@@ -245,10 +349,10 @@ async function locateHeatmapFiles(
     throw new Error('Could not locate ./heatmap/ in tar archive');
   }
 
-  // 3) Walk the 48 contiguous ./heatmap/ headers
+  // 3) Walk the contiguous ./heatmap/ headers
   const targets: Array<{ hourUtc: number; offset: number; size: number }> = [];
   let cursor = hmStart;
-  for (let idx = 0; idx < 60 && cursor + 512 <= totalSize && targets.length < 6; idx++) {
+  for (let idx = 0; idx < 80 && cursor + 512 <= totalSize && targets.length < EXPECTED_SYNOPTIC_COUNT; idx++) {
     const hdr = await vread(parts, cursor, 512);
     const parsed = parseTarHeader(hdr);
     if (!parsed.valid) break;
@@ -361,8 +465,6 @@ function decodeHeatmapHour(
     const gaSim = gaPings[s] / numSlices;
     const allSim = allLowPings[s] / numSlices;
 
-    // Convert observed simultaneous sub-5000ft GA/VFR aircraft in 25nm to AeroDensity 1..99 scale:
-    // 20 simultaneous low-altitude GA/VFR aircraft within 25nm at a primary hub = 100 saturation index
     const sectorCapacityScale = 20 * (0.5 + sec.baseTrafficWeight * 0.5);
     const sectorEquivScore = (gaSim / sectorCapacityScale) * 100;
     const sectorMult = 0.62 + 0.48 * sec.baseTrafficWeight + 0.16 * sec.tmaPinchFactor;
@@ -409,7 +511,7 @@ function decodeHeatmapHour(
 }
 
 async function harvestSingleDay(dateIso: string, entry: ReleaseTagEntry): Promise<RegionalSynopticObservation[]> {
-  const { parts, totalSize } = await getReleaseParts(entry.repo, entry.tag);
+  const { parts, totalSize } = await getReleaseParts(entry);
   const targets = await locateHeatmapFiles(parts, totalSize);
   if (targets.length === 0) {
     throw new Error(`No target synoptic heatmap files in ${entry.tag}`);
@@ -435,7 +537,6 @@ async function harvestSingleDay(dateIso: string, entry: ReleaseTagEntry): Promis
 function selectStratifiedDates(allByDate: Record<string, ReleaseTagEntry>, perMonth = 4): string[] {
   const byMonth = new Map<string, string[]>();
   for (const d of Object.keys(allByDate).sort()) {
-    // Start from 2023-03 where readsb heatmap format is stable
     if (d < '2023-03-01') continue;
     const ym = d.slice(0, 7);
     const list = byMonth.get(ym) ?? [];
@@ -472,68 +573,47 @@ function selectStratifiedDates(allByDate: Record<string, ReleaseTagEntry>, perMo
   return Array.from(new Set(chosen)).sort();
 }
 
-async function main() {
-  const args = process.argv.slice(2);
-  const isSmoke = args.includes('--smoke');
-  const tagsPath = '/tmp/adsblol_tags.json';
-  if (!fs.existsSync(tagsPath)) {
-    throw new Error(`Missing ${tagsPath} — run tag indexer first.`);
+function loadExistingObservationsByDate(csvPath: string): Map<string, RegionalSynopticObservation[]> {
+  const byDate = new Map<string, RegionalSynopticObservation[]>();
+  if (!fs.existsSync(csvPath)) return byDate;
+
+  const content = fs.readFileSync(csvPath, 'utf8');
+  const lines = content.split(/\r?\n/);
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line) continue;
+    // Format: date,hour_utc,"region",aircraft_25nm,max_sector_aircraft_25nm,all_low_alt_25nm,unique_ga_30m,uk_high_alt_ref,congestion_index,source
+    const m = /^(\d{4}-\d{2}-\d{2}),(\d+),"?([^",]+)"?,([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),/.exec(line);
+    if (!m) continue;
+    const obs: RegionalSynopticObservation = {
+      dateIso: m[1],
+      hourUtc: Number(m[2]),
+      regionKey: m[3],
+      meanGaAircraft25nm: Number(m[4]),
+      maxSectorGaAircraft25nm: Number(m[5]),
+      meanAllLowAircraft25nm: Number(m[6]),
+      uniqueGaAircraft30m: Number(m[7]),
+      ukHighAltRef: Number(m[8]),
+      congestionIndex: Number(m[9]),
+    };
+    const arr = byDate.get(obs.dateIso) ?? [];
+    arr.push(obs);
+    byDate.set(obs.dateIso, arr);
   }
-  const allByDate = JSON.parse(fs.readFileSync(tagsPath, 'utf8')) as Record<string, ReleaseTagEntry>;
+  return byDate;
+}
 
-  if (isSmoke) {
-    const smokeDates = ['2023-07-15', '2024-07-13', '2025-07-12', '2026-07-11'].filter((d) => allByDate[d]);
-    console.log('Running 4-year July Saturday coverage check on:', smokeDates);
-    for (const d of smokeDates) {
-      const t0 = Date.now();
-      const obs = await harvestSingleDay(d, allByDate[d]);
-      const noon = obs.filter((o) => o.hourUtc === 12);
-      const se = noon.find((o) => o.regionKey === 'South East & London');
-      const mid = noon.find((o) => o.regionKey === 'Midlands & East');
-      console.log(
-        `${d} (${((Date.now() - t0) / 1000).toFixed(1)}s) | UK High-Alt >=20kft=${se?.ukHighAltRef} ac | SE GA_mean=${se?.meanGaAircraft25nm} ac (idx=${se?.congestionIndex}) | Midlands GA_mean=${mid?.meanGaAircraft25nm} ac (idx=${mid?.congestionIndex})`
-      );
-    }
-    return;
-  }
-
-  const perMonthArg = args.find((a) => a.startsWith('--per-month='));
-  const perMonth = perMonthArg ? Number(perMonthArg.split('=')[1]) : 4;
-  const targetDates = selectStratifiedDates(allByDate, perMonth);
-  console.log(`Selected ${targetDates.length} stratified historical days (2023–2026, ${perMonth}/month)...`);
-
-  const outDir = path.join(PROJECT_ROOT, 'data');
-  fs.mkdirSync(outDir, { recursive: true });
-  const outCsvPath = path.join(outDir, 'uk_adsb_empirical_2023_2026.csv');
-  const outMetaPath = path.join(outDir, 'uk_adsb_empirical_meta.json');
-
+function writeDatasetAtomically(
+  outCsvPath: string,
+  outMetaPath: string,
+  obsByDate: Map<string, RegionalSynopticObservation[]>,
+  skippedCount: number,
+  samplingMode: string
+): number {
   const allObs: RegionalSynopticObservation[] = [];
-  let completed = 0;
-  let failed = 0;
-  const concurrency = 12;
-  const queue = [...targetDates];
-  const startedAt = Date.now();
-
-  const workers = Array.from({ length: concurrency }, async () => {
-    while (queue.length > 0) {
-      const dateIso = queue.shift();
-      if (!dateIso) break;
-      try {
-        const obs = await harvestSingleDay(dateIso, allByDate[dateIso]);
-        allObs.push(...obs);
-        completed += 1;
-        if (completed % 10 === 0 || completed === targetDates.length) {
-          const elapsed = ((Date.now() - startedAt) / 1000).toFixed(1);
-          console.log(`[${completed}/${targetDates.length}] harvested (${failed} skipped) in ${elapsed}s — latest ${dateIso}`);
-        }
-      } catch (err) {
-        failed += 1;
-        console.warn(`  [skip] ${dateIso}: ${err instanceof Error ? err.message : String(err)}`);
-      }
-    }
-  });
-
-  await Promise.all(workers);
+  for (const rows of obsByDate.values()) {
+    allObs.push(...rows);
+  }
 
   allObs.sort((a, b) =>
     a.dateIso < b.dateIso
@@ -553,22 +633,128 @@ async function main() {
       `${o.dateIso},${o.hourUtc},"${o.regionKey}",${o.meanGaAircraft25nm},${o.maxSectorGaAircraft25nm},${o.meanAllLowAircraft25nm},${o.uniqueGaAircraft30m},${o.ukHighAltRef},${o.congestionIndex},adsblol-readsb-uk-sub5000ft`
     );
   }
-  fs.writeFileSync(outCsvPath, lines.join('\n') + '\n', 'utf8');
+
+  const tmpCsv = `${outCsvPath}.tmp`;
+  fs.writeFileSync(tmpCsv, lines.join('\n') + '\n', 'utf8');
+  fs.renameSync(tmpCsv, outCsvPath);
 
   const meta = {
     datasetName: 'uk_adsb_empirical_2023_2026.csv',
     source: 'adsb.lol globe_history (2023–2026) readsb 10s radar heatmaps (ODbL)',
+    samplingMode,
     generatedAtIso: new Date().toISOString(),
-    daysHarvested: completed,
-    daysSkipped: failed,
+    daysHarvested: obsByDate.size,
+    daysSkipped: skippedCount,
     totalRegionHourObservations: allObs.length,
     dateRangeStart: allObs[0]?.dateIso ?? '',
     dateRangeEnd: allObs[allObs.length - 1]?.dateIso ?? '',
+    synopticHoursUtc: [6, 9, 12, 15, 18, 21],
     altitudeFilter: '25 ft – 5,000 ft AMSL airborne (excludes on-ground -123 and >=20,000 ft IFR cruise)',
     speedFilter: '<= 165 kt groundspeed for GA/VFR congestion_index (excludes high-speed commercial jet ILS)',
   };
-  fs.writeFileSync(outMetaPath, JSON.stringify(meta, null, 2) + '\n', 'utf8');
-  console.log(`Saved ${allObs.length} empirical UK regional-hour ADS-B records to ${outCsvPath}`);
+  const tmpMeta = `${outMetaPath}.tmp`;
+  fs.writeFileSync(tmpMeta, JSON.stringify(meta, null, 2) + '\n', 'utf8');
+  fs.renameSync(tmpMeta, outMetaPath);
+
+  return allObs.length;
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  const isSmoke = args.includes('--smoke');
+  const isAll = args.includes('--all');
+  const isForce = args.includes('--force');
+  const refreshIndex = args.includes('--refresh-index');
+
+  const allByDate = await loadOrFetchReleaseIndex(refreshIndex);
+
+  if (isSmoke) {
+    const smokeDates = ['2023-07-15', '2024-07-13', '2025-07-12', '2026-07-11'].filter((d) => allByDate[d]);
+    console.log('Running 4-year July Saturday coverage check on:', smokeDates);
+    for (const d of smokeDates) {
+      const t0 = Date.now();
+      const obs = await harvestSingleDay(d, allByDate[d]);
+      const noon = obs.filter((o) => o.hourUtc === 12);
+      const se = noon.find((o) => o.regionKey === 'South East & London');
+      const mid = noon.find((o) => o.regionKey === 'Midlands & East');
+      console.log(
+        `${d} (${((Date.now() - t0) / 1000).toFixed(1)}s) | UK High-Alt >=20kft=${se?.ukHighAltRef} ac | SE GA_mean=${se?.meanGaAircraft25nm} ac (idx=${se?.congestionIndex}) | Midlands GA_mean=${mid?.meanGaAircraft25nm} ac (idx=${mid?.congestionIndex})`
+      );
+    }
+    return;
+  }
+
+  const perMonthArg = args.find((a) => a.startsWith('--per-month='));
+  const perMonth = perMonthArg ? Number(perMonthArg.split('=')[1]) : 4;
+  const concArg = args.find((a) => a.startsWith('--concurrency='));
+  const concurrency = concArg ? Math.max(1, Math.min(32, Number(concArg.split('=')[1]))) : 16;
+
+  const targetDates = isAll
+    ? Object.keys(allByDate)
+        .filter((d) => d >= '2023-03-01')
+        .sort()
+    : selectStratifiedDates(allByDate, perMonth);
+
+  const samplingMode = isAll
+    ? 'full-daily-2023-2026'
+    : `stratified-${perMonth}-per-month`;
+
+  const outDir = path.join(PROJECT_ROOT, 'data');
+  fs.mkdirSync(outDir, { recursive: true });
+  const outCsvPath = path.join(outDir, 'uk_adsb_empirical_2023_2026.csv');
+  const outMetaPath = path.join(outDir, 'uk_adsb_empirical_meta.json');
+
+  const obsByDate = isForce ? new Map<string, RegionalSynopticObservation[]>() : loadExistingObservationsByDate(outCsvPath);
+  const pendingDates = targetDates.filter((d) => {
+    const existing = obsByDate.get(d);
+    return !existing || existing.length < EXPECTED_SYNOPTIC_COUNT * 6;
+  });
+
+  console.log(
+    `Target: ${targetDates.length} historical days (${samplingMode}) | Reusing ${targetDates.length - pendingDates.length} complete days | Fetching ${pendingDates.length} remaining days (concurrency=${concurrency})...`
+  );
+
+  let newlyCompleted = 0;
+  let failed = 0;
+  let cursorIdx = 0;
+  const startedAt = Date.now();
+
+  const workers = Array.from({ length: Math.min(concurrency, Math.max(1, pendingDates.length)) }, async () => {
+    while (true) {
+      const myIdx = cursorIdx++;
+      if (myIdx >= pendingDates.length) break;
+      const dateIso = pendingDates[myIdx];
+      try {
+        const obs = await harvestSingleDay(dateIso, allByDate[dateIso]);
+        obsByDate.set(dateIso, obs);
+        newlyCompleted += 1;
+
+        if (newlyCompleted % 25 === 0 || newlyCompleted + failed === pendingDates.length) {
+          const elapsedSec = (Date.now() - startedAt) / 1000;
+          const ratePerMin = ((newlyCompleted / Math.max(1, elapsedSec)) * 60).toFixed(1);
+          const remaining = pendingDates.length - (newlyCompleted + failed);
+          const etaMin = (remaining / Math.max(1, (newlyCompleted / Math.max(1, elapsedSec)) * 60)).toFixed(1);
+          console.log(
+            `[${obsByDate.size}/${targetDates.length} total | +${newlyCompleted}/${pendingDates.length} new | ${failed} skipped] ${elapsedSec.toFixed(0)}s elapsed (${ratePerMin} days/min, ETA ~${etaMin}m) — latest ${dateIso}`
+          );
+        }
+
+        if (newlyCompleted % 50 === 0) {
+          writeDatasetAtomically(outCsvPath, outMetaPath, obsByDate, failed, samplingMode);
+        }
+      } catch (err) {
+        failed += 1;
+        console.warn(`  [skip] ${dateIso}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+  });
+
+  await Promise.all(workers);
+
+  const totalRows = writeDatasetAtomically(outCsvPath, outMetaPath, obsByDate, failed, samplingMode);
+  console.log(
+    `Done! Saved ${totalRows} empirical UK regional-hour ADS-B records across ${obsByDate.size} days (${failed} skipped) to ${outCsvPath}`
+  );
 }
 
 main().catch((err) => {
