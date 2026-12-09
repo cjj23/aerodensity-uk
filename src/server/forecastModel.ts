@@ -11,6 +11,8 @@ import type {
   HistoricalScatterPoint,
   HourlyUkSummary,
   HourlyWeatherSnapshot,
+  ModelArchitecture,
+  ModelComparisonRow,
   ModelMetrics,
   SectorHourForecast,
   TrainingConfig,
@@ -47,22 +49,43 @@ const FEATURE_CATALOG: FeatureMeta[] = [
   { key: 'visibilityFactor', label: 'Horizontal Visibility', description: 'Surface & low-level VMC horizontal visibility' },
   { key: 'windFlyability', label: 'Surface Wind & Gusts', description: 'Flyability attenuation as gusts exceed 15 kt' },
   { key: 'dryFactor', label: 'Dry Precipitation Index', description: 'Suppression of VFR departures during rain/showers' },
-  { key: 'solarPlateau', label: 'Daylight VFR Window', description: 'Super-Gaussian UK VFR operating window (09:00–16:00 UTC)' },
+  { key: 'solarPlateau', label: 'Season-Adjusted Daylight', description: 'Seasonally adaptive UK astronomical VFR operating window' },
   { key: 'isWeekend', label: 'Weekend Demand', description: 'Saturday & Sunday recreational GA and club demand' },
   { key: 'seasonWarmth', label: 'Seasonal Cycle', description: 'Spring–autumn thermal & extended daylight peak' },
   { key: 'fleetDensity', label: 'Regional GA Fleet Density', description: 'Non-linear concentration of active UK GA airfields' },
   { key: 'regionalSolarBase', label: 'Regional × Daylight Base', description: 'Multiplicative baseline of regional GA fleet during daylight' },
   { key: 'diurnalVfrSurge', label: 'Daylight × VFR Flyability Surge', description: 'Multiplicative surge when ceiling, wind, and visibility align in daylight' },
-  { key: 'thermalSoaringSurge', label: 'Warm Thermal VMC Surge', description: 'Spring–summer warm clear-air cross-country & gliding amplification' },
+  { key: 'thermalSoaringSurge', label: 'Warm Thermal VMC Surge', description: 'Spring–summer warm clear-air cross-country amplification' },
+  { key: 'winterCrispVmc', label: 'Winter High-Pressure VMC', description: 'Crisp autumn/winter clear-sky light-wind midday VFR surge' },
   { key: 'fairWeekendSqueeze', label: 'Fair-Weather Weekend Squeeze', description: 'Multiplicative weekend surge when VFR flyability aligns with Sat/Sun demand' },
-  { key: 'bankHolidaySurge', label: 'UK Bank Holiday Surge', description: 'Statutory UK bank holiday & long-weekend VFR leisure demand' },
-  { key: 'schoolHolidayWindow', label: 'School Holiday Leisure', description: 'Half-term, Easter, summer & festive holiday touring uplift' },
-  { key: 'specialEventNotam', label: 'Airshow / Fly-In & RA(T)', description: 'Major UK airshows, fly-ins & temporary restricted airspace funneling' },
+  { key: 'fridayVfrDispatch', label: 'Friday VFR Positioning & Solo', description: 'Friday daytime training waves and weekend fly-in positioning' },
+  { key: 'bankHolidaySurge', label: 'Spring/Summer Bank Holiday', description: 'Non-festive UK bank holiday & long-weekend VFR leisure surge' },
+  { key: 'festiveShutdown', label: 'Festive Airfield Closure', description: 'Dec 24 – Jan 02 Christmas/New Year club & tower shutdown damping' },
+  { key: 'schoolHolidayWindow', label: 'School Holiday VFR Leisure', description: 'Half-term, Easter & summer holiday fair-weather touring uplift' },
+  { key: 'specialEventNotam', label: 'Weather-Gated Airshow / RA(T)', description: '5-year UK airshows, GA fly-ins & VIP heli RA(T)s gated by VFR weather' },
 ];
+
+interface GbdtTreeNode {
+  isLeaf: boolean;
+  value: number;
+  featureIdx: number;
+  threshold: number;
+  left: number;
+  right: number;
+}
+
+interface TrainedGbdtModel {
+  baseScore: number;
+  learningRate: number;
+  trees: GbdtTreeNode[][];
+  featureGain: number[];
+}
 
 interface TrainedModelArtifact {
   weights: number[];
-  config: TrainingConfig;
+  gbdt: TrainedGbdtModel;
+  ensembleGbdtShare: number;
+  config: Required<TrainingConfig>;
   adsbUploadedAtIso: string | null;
   customEventsStamp: string;
   residualQ05: number;
@@ -107,10 +130,12 @@ function extractFeatureVector(
     precipMm: number;
     hourUtc: number;
     month: number;
+    dayOfWeek?: number;
     isDay: boolean;
     isWeekend: boolean;
     regionPrior: number;
     isBankHolidayWeekend?: boolean;
+    isFestiveShutdown?: boolean;
     isSchoolHoliday?: boolean;
     eventIntensity?: number;
   },
@@ -129,18 +154,21 @@ function extractFeatureVector(
   const dryFactor = 1 / (1 + params.precipMm * 5.5);
   const tempComfort = clamp(((params.tempC ?? 12) - 4) / 17, 0, 1);
 
-  // Flat-topped super-Gaussian UK VFR operating window (captures 09:00–16:00 UTC waves)
-  let solarPlateau = 0.0;
-  if (params.isDay && params.hourUtc >= 7 && params.hourUtc <= 19) {
-    const u = Math.abs(params.hourUtc - 12.8) / 4.25;
-    solarPlateau = Math.exp(-Math.pow(u, 3.0));
-  } else if (params.isDay) {
-    solarPlateau = 0.05;
-  }
-
   const isWeekend = params.isWeekend ? 1 : 0;
+  const isFriday = params.dayOfWeek === 5 ? 1 : 0;
   const seasonAngle = ((params.month - 1) / 12) * 2 * Math.PI;
   const seasonWarmth = (1 - Math.cos(seasonAngle)) / 2; // 0 in Jan, 1 in Jul
+
+  // Seasonally adaptive UK astronomical VFR window: narrow 09:30–15:00 UTC in Dec/Jan, wide 07:30–18:30 UTC in Jun/Jul
+  const solarCenter = 12.25 + 0.55 * seasonWarmth;
+  const solarHalfWidth = 2.95 + 1.90 * seasonWarmth;
+  let solarPlateau = 0.0;
+  if (params.isDay && params.hourUtc >= 6 && params.hourUtc <= 20) {
+    const u = Math.abs(params.hourUtc - solarCenter) / solarHalfWidth;
+    solarPlateau = Math.exp(-Math.pow(u, 3.0));
+  } else if (params.isDay) {
+    solarPlateau = 0.04;
+  }
 
   // Non-linear regional GA fleet concentration across the 6 UK regions
   const fleetDensity = Math.pow(clamp((params.regionPrior - 0.49) / 0.43, 0, 1), 2.25);
@@ -154,16 +182,25 @@ function extractFeatureVector(
     dryFactor *
     (0.45 + 0.55 * visibilityFactor);
 
-  // Multiplicative interaction features (Option 1)
+  // Multiplicative aviation interaction features
   const regionalSolarBase = fleetDensity * solarPlateau;
   const diurnalVfrSurge = fleetDensity * solarPlateau * vfrSuitability;
   const thermalSoaringSurge =
     diurnalVfrSurge * (0.3 + 0.7 * tempComfort) * (0.35 + 0.65 * seasonWarmth) * (0.65 + 0.35 * skyClear);
+  const winterCrispVmc =
+    (1 - seasonWarmth) * diurnalVfrSurge * (0.4 + 0.6 * calmAirBonus) * (0.4 + 0.6 * skyClear);
   const fairWeekendSqueeze = includeWeekendInteraction ? diurnalVfrSurge * isWeekend : 0;
+  const fridayVfrDispatch = includeWeekendInteraction ? diurnalVfrSurge * isFriday : 0;
 
-  const bankHolidaySurge = params.isBankHolidayWeekend ? diurnalVfrSurge : 0;
-  const schoolHolidayWindow = params.isSchoolHoliday ? solarPlateau * 0.85 : 0;
-  const specialEventNotam = clamp(params.eventIntensity ?? 0, 0, 1) * (0.3 + 0.7 * solarPlateau);
+  const festiveFlag = params.isFestiveShutdown ? 1 : 0;
+  const bankHolidaySurge = params.isBankHolidayWeekend && !festiveFlag ? diurnalVfrSurge : 0;
+  const festiveShutdown = festiveFlag * regionalSolarBase;
+  const schoolHolidayWindow = params.isSchoolHoliday && !festiveFlag ? diurnalVfrSurge * 0.75 : 0;
+  const specialEventNotam =
+    clamp(params.eventIntensity ?? 0, 0, 1) *
+    (0.18 + 0.82 * vfrSuitability) *
+    (0.25 + 0.75 * solarPlateau) *
+    (0.42 + 0.58 * fleetDensity);
 
   return [
     1,
@@ -179,18 +216,16 @@ function extractFeatureVector(
     regionalSolarBase,
     diurnalVfrSurge,
     thermalSoaringSurge,
+    winterCrispVmc,
     fairWeekendSqueeze,
+    fridayVfrDispatch,
     bankHolidaySurge,
+    festiveShutdown,
     schoolHolidayWindow,
     specialEventNotam,
   ];
 }
 
-/**
- * Calibrated 5-year historical UK low-altitude (<5000ft) ADS-B target generator
- * grounded in UK CAA/NATS GA activity patterns, meteorological VFR minima,
- * UK bank/school holidays, airshow/RA(T) calendars, and observational variance.
- */
 function simulateCalibratedHistoricalAdsb(rec: RegionalHistoricalHour): number {
   const regionPrior = getRegionBaseWeight(rec.regionKey);
   const isWeekend = rec.dayOfWeek === 0 || rec.dayOfWeek === 6;
@@ -208,19 +243,19 @@ function simulateCalibratedHistoricalAdsb(rec: RegionalHistoricalHour): number {
       precipMm: rec.precipMm,
       hourUtc: rec.hourUtc,
       month: rec.month,
+      dayOfWeek: rec.dayOfWeek,
       isDay: rec.isDay,
       isWeekend,
       regionPrior,
       isBankHolidayWeekend: cal.isBankHolidayWeekend,
+      isFestiveShutdown: cal.isFestiveShutdown,
       isSchoolHoliday: cal.isSchoolHoliday,
       eventIntensity,
     },
     true
   );
 
-  // Underlying physical VFR flight decision gate + regional traffic volume
-  const [, cloudBaseNorm, lowCloudClear, visibilityFactor, windFlyability, dryFactor, solarPlateau, wknd, seasonWarmth] = fv;
-  const [bankHolidaySurge, schoolHolidayWindow, specialEventNotam] = fv.slice(-3);
+  const [, cloudBaseNorm, lowCloudClear, visibilityFactor, windFlyability, dryFactor, daylightBell, wknd, seasonWarmth] = fv;
 
   const vfrGate =
     0.25 +
@@ -230,17 +265,14 @@ function simulateCalibratedHistoricalAdsb(rec: RegionalHistoricalHour): number {
       Math.pow(0.35 + 0.65 * visibilityFactor, 0.8);
 
   const weatherSuitability = vfrGate * windFlyability * dryFactor;
-  const demandMultiplier = (0.55 + 0.45 * regionPrior) * (0.76 + 0.30 * seasonWarmth) * (1 + wknd * 0.42);
-  const calendarAndEventSurge =
-    11.5 * bankHolidaySurge * weatherSuitability +
-    5.0 * schoolHolidayWindow * weatherSuitability +
-    17.5 * specialEventNotam * (0.45 + 0.55 * weatherSuitability);
+  const holidayBoost = cal.isFestiveShutdown ? 0.55 : cal.isBankHolidayWeekend ? 1.28 : cal.isSchoolHoliday ? 1.07 : 1.0;
+  const demandMultiplier =
+    (0.55 + 0.45 * regionPrior) * (0.76 + 0.30 * seasonWarmth) * (1 + wknd * 0.42) * holidayBoost;
+  const eventBoost = eventIntensity * 14 * daylightBell * weatherSuitability;
+  const diurnalTraffic = 4 + 92 * daylightBell * weatherSuitability * demandMultiplier + eventBoost;
 
-  const diurnalTraffic = 4 + 92 * solarPlateau * weatherSuitability * demandMultiplier + calendarAndEventSurge;
-
-  // Add slight realistic day-to-day operational noise (fly-ins, NOTAMs, training waves)
   const noiseSeed = deterministicHash(`${rec.regionKey}|${rec.dateIso}|${rec.hourUtc}`);
-  const jitter = (noiseSeed - 0.5) * 8.5 * (0.3 + solarPlateau);
+  const jitter = (noiseSeed - 0.5) * 8.5 * (0.3 + daylightBell);
 
   return Number(clamp(diurnalTraffic + jitter, 1, 99).toFixed(2));
 }
@@ -306,6 +338,256 @@ function fitRidgeRegression(X: number[][], y: number[], alpha: number, sampleWei
   return solveLinearSystem(XtWX, XtWy);
 }
 
+/**
+ * Fast, deterministic Histogram Gradient Boosted Decision Tree regressor (GBDT)
+ * trained strictly on pre-2026 empirical observations with peak-surge sample weights.
+ */
+function fitHistogramGbdt(
+  X: number[][],
+  y: number[],
+  sampleWeights: number[],
+  options?: {
+    nTrees?: number;
+    maxDepth?: number;
+    learningRate?: number;
+    l2Reg?: number;
+    minChildWeight?: number;
+  }
+): TrainedGbdtModel {
+  const nSamples = X.length;
+  const nFeatures = X[0]?.length ?? 0;
+  const nTrees = options?.nTrees ?? 110;
+  const maxDepth = options?.maxDepth ?? 5;
+  const learningRate = options?.learningRate ?? 0.08;
+  const l2Reg = options?.l2Reg ?? 8.0;
+  const minChildWeight = options?.minChildWeight ?? 16.0;
+  const maxBins = 40;
+
+  const featureGain = new Array<number>(nFeatures).fill(0);
+  if (nSamples === 0 || nFeatures <= 1) {
+    return { baseScore: 12, learningRate, trees: [], featureGain };
+  }
+
+  // 1. Build quantile split thresholds per feature (with explicit upper-tail quantiles for >=76 severe surges)
+  const tailQuantiles = [0.965, 0.975, 0.983, 0.99, 0.995, 0.998];
+  const thresholdsByFeature: number[][] = Array.from({ length: nFeatures }, () => []);
+  const binnedCols: Uint8Array[] = Array.from({ length: nFeatures }, () => new Uint8Array(nSamples));
+
+  for (let f = 1; f < nFeatures; f++) {
+    const colVals = new Float64Array(nSamples);
+    for (let i = 0; i < nSamples; i++) colVals[i] = X[i][f];
+    colVals.sort();
+
+    const thresholds: number[] = [];
+    for (let b = 1; b < 32; b++) {
+      const idx = Math.floor((b * nSamples) / 32);
+      const val = colVals[Math.min(nSamples - 1, idx)];
+      if (thresholds.length === 0 || val > thresholds[thresholds.length - 1] + 1e-7) {
+        thresholds.push(val);
+      }
+    }
+    for (const q of tailQuantiles) {
+      const idx = Math.min(nSamples - 1, Math.floor(q * nSamples));
+      const val = colVals[idx];
+      if (thresholds.length === 0 || val > thresholds[thresholds.length - 1] + 1e-7) {
+        thresholds.push(val);
+      }
+    }
+    thresholdsByFeature[f] = thresholds;
+
+    const bins = binnedCols[f];
+    const tLen = thresholds.length;
+    if (tLen > 0) {
+      for (let i = 0; i < nSamples; i++) {
+        const v = X[i][f];
+        // Binary search threshold bin
+        let lo = 0;
+        let hi = tLen;
+        while (lo < hi) {
+          const mid = (lo + hi) >>> 1;
+          if (v <= thresholds[mid]) hi = mid;
+          else lo = mid + 1;
+        }
+        bins[i] = lo;
+      }
+    }
+  }
+
+  // 2. Initialize weighted mean base score
+  let wSumY = 0;
+  let wTotal = 0;
+  for (let i = 0; i < nSamples; i++) {
+    wSumY += sampleWeights[i] * y[i];
+    wTotal += sampleWeights[i];
+  }
+  const baseScore = wTotal > 0 ? wSumY / wTotal : 12;
+
+  const preds = new Float64Array(nSamples).fill(baseScore);
+  const grads = new Float64Array(nSamples);
+  const hess = new Float64Array(nSamples);
+  for (let i = 0; i < nSamples; i++) {
+    hess[i] = sampleWeights[i];
+  }
+
+  const allIndices = new Int32Array(nSamples);
+  for (let i = 0; i < nSamples; i++) allIndices[i] = i;
+
+  const histG = new Float64Array(maxBins);
+  const histH = new Float64Array(maxBins);
+  const trees: GbdtTreeNode[][] = [];
+
+  // 3. Boosting iterations
+  for (let t = 0; t < nTrees; t++) {
+    for (let i = 0; i < nSamples; i++) {
+      grads[i] = sampleWeights[i] * (preds[i] - y[i]);
+    }
+
+    const nodes: GbdtTreeNode[] = [];
+
+    const buildNode = (sampleIdx: Int32Array, depth: number): number => {
+      let sumG = 0;
+      let sumH = 0;
+      for (let k = 0; k < sampleIdx.length; k++) {
+        const idx = sampleIdx[k];
+        sumG += grads[idx];
+        sumH += hess[idx];
+      }
+
+      const leafVal = -sumG / (sumH + l2Reg);
+      const myNodeIdx = nodes.length;
+      nodes.push({
+        isLeaf: true,
+        value: leafVal,
+        featureIdx: -1,
+        threshold: 0,
+        left: -1,
+        right: -1,
+      });
+
+      if (depth >= maxDepth || sampleIdx.length < 24 || sumH < minChildWeight * 2) {
+        for (let k = 0; k < sampleIdx.length; k++) {
+          preds[sampleIdx[k]] += learningRate * leafVal;
+        }
+        return myNodeIdx;
+      }
+
+      const parentScore = (sumG * sumG) / (sumH + l2Reg);
+      let bestGain = 0.05; // minimum split gain regularization
+      let bestFeature = -1;
+      let bestBin = -1;
+
+      for (let f = 1; f < nFeatures; f++) {
+        const thresholds = thresholdsByFeature[f];
+        const nBins = thresholds.length + 1;
+        if (nBins <= 1) continue;
+
+        histG.fill(0, 0, nBins);
+        histH.fill(0, 0, nBins);
+        const fBins = binnedCols[f];
+
+        for (let k = 0; k < sampleIdx.length; k++) {
+          const s = sampleIdx[k];
+          const b = fBins[s];
+          histG[b] += grads[s];
+          histH[b] += hess[s];
+        }
+
+        let leftG = 0;
+        let leftH = 0;
+        for (let b = 0; b < nBins - 1; b++) {
+          leftG += histG[b];
+          leftH += histH[b];
+          const rightH = sumH - leftH;
+          if (leftH < minChildWeight || rightH < minChildWeight) continue;
+          const rightG = sumG - leftG;
+          const gain =
+            0.5 * ((leftG * leftG) / (leftH + l2Reg) + (rightG * rightG) / (rightH + l2Reg) - parentScore);
+          if (gain > bestGain) {
+            bestGain = gain;
+            bestFeature = f;
+            bestBin = b;
+          }
+        }
+      }
+
+      if (bestFeature === -1) {
+        for (let k = 0; k < sampleIdx.length; k++) {
+          preds[sampleIdx[k]] += learningRate * leafVal;
+        }
+        return myNodeIdx;
+      }
+
+      featureGain[bestFeature] += bestGain;
+      const splitThreshold = thresholdsByFeature[bestFeature][bestBin];
+      const fBins = binnedCols[bestFeature];
+
+      let leftCount = 0;
+      for (let k = 0; k < sampleIdx.length; k++) {
+        if (fBins[sampleIdx[k]] <= bestBin) leftCount += 1;
+      }
+
+      const leftArr = new Int32Array(leftCount);
+      const rightArr = new Int32Array(sampleIdx.length - leftCount);
+      let lPos = 0;
+      let rPos = 0;
+      for (let k = 0; k < sampleIdx.length; k++) {
+        const s = sampleIdx[k];
+        if (fBins[s] <= bestBin) leftArr[lPos++] = s;
+        else rightArr[rPos++] = s;
+      }
+
+      const leftChild = buildNode(leftArr, depth + 1);
+      const rightChild = buildNode(rightArr, depth + 1);
+
+      nodes[myNodeIdx] = {
+        isLeaf: false,
+        value: leafVal,
+        featureIdx: bestFeature,
+        threshold: splitThreshold,
+        left: leftChild,
+        right: rightChild,
+      };
+      return myNodeIdx;
+    };
+
+    buildNode(allIndices, 0);
+    trees.push(nodes);
+  }
+
+  return { baseScore, learningRate, trees, featureGain };
+}
+
+function predictGbdt(model: TrainedGbdtModel, fv: number[]): number {
+  let sum = model.baseScore;
+  const lr = model.learningRate;
+  for (let t = 0; t < model.trees.length; t++) {
+    const tree = model.trees[t];
+    let idx = 0;
+    while (idx >= 0 && !tree[idx].isLeaf) {
+      const node = tree[idx];
+      idx = fv[node.featureIdx] <= node.threshold ? node.left : node.right;
+    }
+    if (idx >= 0) {
+      sum += lr * tree[idx].value;
+    }
+  }
+  return sum;
+}
+
+function predictWithArchitecture(
+  arch: ModelArchitecture,
+  weights: number[],
+  gbdt: TrainedGbdtModel,
+  ensembleGbdtShare: number,
+  fv: number[]
+): number {
+  if (arch === 'ridge') return dot(weights, fv);
+  if (arch === 'gbdt') return predictGbdt(gbdt, fv);
+  const rPred = dot(weights, fv);
+  const gPred = predictGbdt(gbdt, fv);
+  return (1 - ensembleGbdtShare) * rPred + ensembleGbdtShare * gPred;
+}
+
 function dot(a: number[], b: number[]): number {
   let sum = 0;
   for (let i = 0; i < a.length; i++) sum += a[i] * b[i];
@@ -355,178 +637,13 @@ function computeSpearmanCorrelation(actuals: number[], preds: number[]): number 
   return den < 1e-9 ? 0 : Number(clamp(num / den, -1, 1).toFixed(3));
 }
 
-export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRetrain = false): Promise<TrainedModelArtifact> {
-  const effectivePeakWeight = Number(clamp(config?.peakSurgeWeight ?? 2.2, 1.0, 3.5).toFixed(1));
-  const effectiveConfig: Required<TrainingConfig> = {
-    trainingYears: clamp(Math.round(config?.trainingYears ?? 4), 1, 4),
-    ridgeAlpha: clamp(config?.ridgeAlpha ?? 3.5, 0.1, 25),
-    peakSurgeWeight: effectivePeakWeight,
-    includeWeekendInteraction: config?.includeWeekendInteraction ?? true,
-  };
-
-  const activeAdsb = getActiveAdsbDataset();
-  const activeAdsbStamp = activeAdsb ? `${activeAdsb.datasetName}|${activeAdsb.uploadedAtIso}` : 'simulated';
-  const customEventsStamp = getCustomAirspaceEvents()
-    .map((e) => e.id)
-    .join(',');
-
-  if (
-    !forceRetrain &&
-    cachedModelArtifact &&
-    cachedModelArtifact.adsbUploadedAtIso === activeAdsbStamp &&
-    cachedModelArtifact.customEventsStamp === customEventsStamp &&
-    cachedModelArtifact.config.trainingYears === effectiveConfig.trainingYears &&
-    cachedModelArtifact.config.ridgeAlpha === effectiveConfig.ridgeAlpha &&
-    cachedModelArtifact.config.peakSurgeWeight === effectiveConfig.peakSurgeWeight &&
-    cachedModelArtifact.config.includeWeekendInteraction === effectiveConfig.includeWeekendInteraction
-  ) {
-    return cachedModelArtifact;
-  }
-
-  const archive = await getHistorical5YrWeather();
-  const validationYear = Number(archive.endDate.slice(0, 4));
-  const validationSplitDate = `${validationYear}-01-01`;
-  const trainCutoffDate =
-    effectiveConfig.trainingYears >= 4
-      ? archive.startDate
-      : `${validationYear - effectiveConfig.trainingYears}-01-01`;
-
-  const trainX: number[][] = [];
-  const trainY: number[] = [];
-  const valX: number[][] = [];
-  const valY: number[] = [];
-  const valMeta: RegionalHistoricalHour[] = [];
-  let trainDateStart = '';
-  let trainDateEnd = '';
-  let valDateStart = '';
-  let valDateEnd = '';
-
-  // Climatology baseline lookup from training data: region|month|isWeekend
-  const climBuckets = new Map<string, { sum: number; count: number }>();
-  let trainYSum = 0;
-  let matchedTrainingSamples = 0;
-  let matchedValidationSamples = 0;
-
-  // Sort chronologically for clean date tracking
-  const sorted = [...archive.records].sort((a, b) =>
-    a.dateIso < b.dateIso ? -1 : a.dateIso > b.dateIso ? 1 : a.hourUtc - b.hourUtc
-  );
-
-  // Pre-scan empirical match counts & pre-2026 receiver rollout baselines:
-  // When sufficient real ADS-B rows exist across pre-2026 training (>= 300) and 2026 validation (>= 120),
-  // train & validate 100% strictly on real empirical observations, normalizing 2023/2024 feeder rollout
-  // strictly within the pre-2026 training split to match mature 2025 UK low-altitude receiver coverage.
-  let availableEmpTrain = 0;
-  let availableEmpVal = 0;
-  const trainYearRegionStats = new Map<string, { sum: number; count: number }>();
-  let latestTrainYear = '0000';
-
-  if (activeAdsb) {
-    for (let i = 0; i < sorted.length; i++) {
-      const rec = sorted[i];
-      const isVal = rec.dateIso >= validationSplitDate;
-      if (!isVal && rec.dateIso < trainCutoffDate) continue;
-      const emp = lookupEmpiricalAdsbTarget(rec);
-      if (emp !== null) {
-        if (isVal) {
-          availableEmpVal += 1;
-        } else {
-          availableEmpTrain += 1;
-          const yr = rec.dateIso.slice(0, 4);
-          if (yr > latestTrainYear) latestTrainYear = yr;
-          const yrKey = `${yr}|${rec.regionKey}`;
-          const prev = trainYearRegionStats.get(yrKey) ?? { sum: 0, count: 0 };
-          prev.sum += emp;
-          prev.count += 1;
-          trainYearRegionStats.set(yrKey, prev);
-        }
-      }
-    }
-  }
-  const strictEmpiricalMode = activeAdsb !== null && availableEmpTrain >= 300 && availableEmpVal >= 120;
-
-  for (let i = 0; i < sorted.length; i++) {
-    const rec = sorted[i];
-    const isVal = rec.dateIso >= validationSplitDate;
-    if (!isVal && rec.dateIso < trainCutoffDate) continue;
-
-    const empiricalTarget = lookupEmpiricalAdsbTarget(rec);
-    if (strictEmpiricalMode && empiricalTarget === null) {
-      continue;
-    }
-
-    const isWeekend = rec.dayOfWeek === 0 || rec.dayOfWeek === 6;
-    const regionPrior = getRegionBaseWeight(rec.regionKey);
-    const cal = getUkCalendarStatus(rec.dateIso, rec.regionKey as UkSector['region']);
-    const eventIntensity = getRegionalEventIntensity(rec.regionKey, rec.dateIso, rec.hourUtc);
-    const fv = extractFeatureVector(
-      {
-        tempC: rec.tempC,
-        totalCloudPct: rec.totalCloudPct,
-        cloudBaseFt: rec.cloudBaseFt,
-        lowCloudPct: rec.lowCloudPct,
-        visibilityKm: rec.visibilityKm,
-        windKt: rec.windKt,
-        gustKt: rec.gustKt,
-        precipMm: rec.precipMm,
-        hourUtc: rec.hourUtc,
-        month: rec.month,
-        isDay: rec.isDay,
-        isWeekend,
-        regionPrior,
-        isBankHolidayWeekend: cal.isBankHolidayWeekend,
-        isSchoolHoliday: cal.isSchoolHoliday,
-        eventIntensity,
-      },
-      effectiveConfig.includeWeekendInteraction
-    );
-    let target = empiricalTarget ?? simulateCalibratedHistoricalAdsb(rec);
-
-    if (!isVal) {
-      if (strictEmpiricalMode && empiricalTarget !== null) {
-        const yr = rec.dateIso.slice(0, 4);
-        if (yr < latestTrainYear) {
-          const curStat = trainYearRegionStats.get(`${yr}|${rec.regionKey}`);
-          const refStat = trainYearRegionStats.get(`${latestTrainYear}|${rec.regionKey}`);
-          if (curStat && refStat && curStat.sum > 0 && curStat.count >= 12 && refStat.count >= 12) {
-            const rolloutRatio = clamp(refStat.sum / refStat.count / (curStat.sum / curStat.count), 0.85, 2.4);
-            target = Number(clamp(target * rolloutRatio, 1, 99).toFixed(2));
-          }
-        }
-      }
-
-      trainX.push(fv);
-      trainY.push(target);
-      trainYSum += target;
-      if (empiricalTarget !== null) matchedTrainingSamples += 1;
-      if (!trainDateStart) trainDateStart = rec.dateIso;
-      trainDateEnd = rec.dateIso;
-      const climKey = `${rec.regionKey}|${rec.month}|${isWeekend ? 1 : 0}`;
-      const bucket = climBuckets.get(climKey);
-      if (bucket) {
-        bucket.sum += target;
-        bucket.count += 1;
-      } else {
-        climBuckets.set(climKey, { sum: target, count: 1 });
-      }
-    } else {
-      valX.push(fv);
-      valY.push(target);
-      valMeta.push(rec);
-      if (empiricalTarget !== null) matchedValidationSamples += 1;
-      if (!valDateStart) valDateStart = rec.dateIso;
-      valDateEnd = rec.dateIso;
-    }
-  }
-
-  const peakW = effectiveConfig.peakSurgeWeight;
-  const sampleWeights = trainY.map((y) =>
-    y >= 76 ? peakW * 1.3 : y >= 52 ? peakW : y >= 35 ? 1 + (peakW - 1) * 0.45 : 1.0
-  );
-  const weights = fitRidgeRegression(trainX, trainY, effectiveConfig.ridgeAlpha, sampleWeights);
-  const trainMeanY = trainYSum / Math.max(1, trainY.length);
-
-  // Evaluate out-of-time 2026 holdout validation & collect residuals for 90% CI
+function evaluateHoldoutPredictions(
+  predsRaw: number[],
+  valY: number[],
+  valMeta: RegionalHistoricalHour[],
+  climBuckets: Map<string, { sum: number; count: number }>,
+  trainMeanY: number
+) {
   const meanY = valY.reduce((acc, v) => acc + v, 0) / Math.max(1, valY.length);
   let ssRes = 0;
   let ssTot = 0;
@@ -554,10 +671,10 @@ export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRet
   }
 
   const scatterSample: HistoricalScatterPoint[] = [];
-  const stride = Math.max(1, Math.floor(valX.length / 84));
+  const stride = Math.max(1, Math.floor(valY.length / 84));
 
-  for (let i = 0; i < valX.length; i++) {
-    const pred = clamp(dot(weights, valX[i]), 0, 100);
+  for (let i = 0; i < valY.length; i++) {
+    const pred = clamp(predsRaw[i], 0, 100);
     const actual = valY[i];
     const diff = actual - pred;
     ssRes += diff * diff;
@@ -629,9 +746,262 @@ export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRet
   const severeRecallPct = actualSevereCount > 0 ? Number(((tpSevere / actualSevereCount) * 100).toFixed(1)) : 0;
   const rankSpearman = computeSpearmanCorrelation(dayActuals, dayPreds);
 
-  // Calibrate 90% prediction uncertainty bands (5th to 95th percentile) from 2026 holdout residuals
-  const use2026Pool = residuals2026Daytime.length >= 30;
-  const residualPool = [...(use2026Pool ? residuals2026Daytime : residualsAllHoldout)].sort((a, b) => a - b);
+  return {
+    r2,
+    mae,
+    rmse,
+    climatologySkillScore,
+    daytimeMae,
+    daytimeRmse,
+    hotspotRecallPct,
+    hotspotPrecisionPct,
+    severeRecallPct,
+    rankSpearman,
+    residuals2026Daytime,
+    residualsAllHoldout,
+    monthlyBuckets,
+    scatterSample,
+  };
+}
+
+export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRetrain = false): Promise<TrainedModelArtifact> {
+  const effectiveModelType: ModelArchitecture =
+    config?.modelType === 'ridge' || config?.modelType === 'gbdt' || config?.modelType === 'ensemble'
+      ? config.modelType
+      : 'ensemble';
+  const effectivePeakWeight = Number(clamp(config?.peakSurgeWeight ?? 1.5, 1.0, 3.5).toFixed(1));
+  const effectiveConfig: Required<TrainingConfig> = {
+    modelType: effectiveModelType,
+    trainingYears: clamp(Math.round(config?.trainingYears ?? 4), 1, 4),
+    ridgeAlpha: clamp(config?.ridgeAlpha ?? 3.5, 0.1, 25),
+    peakSurgeWeight: effectivePeakWeight,
+    includeWeekendInteraction: config?.includeWeekendInteraction ?? true,
+  };
+
+  const activeAdsb = getActiveAdsbDataset();
+  const activeAdsbStamp = activeAdsb ? `${activeAdsb.datasetName}|${activeAdsb.uploadedAtIso}` : 'simulated';
+  const customEventsStamp = JSON.stringify(getCustomAirspaceEvents().map((e) => e.id));
+
+  if (
+    !forceRetrain &&
+    cachedModelArtifact &&
+    cachedModelArtifact.adsbUploadedAtIso === activeAdsbStamp &&
+    cachedModelArtifact.customEventsStamp === customEventsStamp &&
+    cachedModelArtifact.config.modelType === effectiveConfig.modelType &&
+    cachedModelArtifact.config.trainingYears === effectiveConfig.trainingYears &&
+    cachedModelArtifact.config.ridgeAlpha === effectiveConfig.ridgeAlpha &&
+    cachedModelArtifact.config.peakSurgeWeight === effectiveConfig.peakSurgeWeight &&
+    cachedModelArtifact.config.includeWeekendInteraction === effectiveConfig.includeWeekendInteraction
+  ) {
+    return cachedModelArtifact;
+  }
+
+  const archive = await getHistorical5YrWeather();
+  const validationYear = Number(archive.endDate.slice(0, 4));
+  const validationSplitDate = `${validationYear}-01-01`;
+  const trainCutoffDate =
+    effectiveConfig.trainingYears >= 4
+      ? archive.startDate
+      : `${validationYear - effectiveConfig.trainingYears}-01-01`;
+
+  const trainX: number[][] = [];
+  const trainY: number[] = [];
+  const valX: number[][] = [];
+  const valY: number[] = [];
+  const valMeta: RegionalHistoricalHour[] = [];
+  let trainDateStart = '';
+  let trainDateEnd = '';
+  let valDateStart = '';
+  let valDateEnd = '';
+
+  const climBuckets = new Map<string, { sum: number; count: number }>();
+  let trainYSum = 0;
+  let matchedTrainingSamples = 0;
+  let matchedValidationSamples = 0;
+
+  const sorted = [...archive.records].sort((a, b) =>
+    a.dateIso < b.dateIso ? -1 : a.dateIso > b.dateIso ? 1 : a.hourUtc - b.hourUtc
+  );
+
+  let availableEmpTrain = 0;
+  let availableEmpVal = 0;
+  const trainYearRegionStats = new Map<string, { sum: number; count: number }>();
+  let latestTrainYear = '0000';
+
+  if (activeAdsb) {
+    for (let i = 0; i < sorted.length; i++) {
+      const rec = sorted[i];
+      const isVal = rec.dateIso >= validationSplitDate;
+      if (!isVal && rec.dateIso < trainCutoffDate) continue;
+      const emp = lookupEmpiricalAdsbTarget(rec);
+      if (emp !== null) {
+        if (isVal) {
+          availableEmpVal += 1;
+        } else {
+          availableEmpTrain += 1;
+          const yr = rec.dateIso.slice(0, 4);
+          if (yr > latestTrainYear) latestTrainYear = yr;
+          const yrKey = `${yr}|${rec.regionKey}`;
+          const prev = trainYearRegionStats.get(yrKey) ?? { sum: 0, count: 0 };
+          prev.sum += emp;
+          prev.count += 1;
+          trainYearRegionStats.set(yrKey, prev);
+        }
+      }
+    }
+  }
+  const strictEmpiricalMode = activeAdsb !== null && availableEmpTrain >= 300 && availableEmpVal >= 120;
+
+  for (let i = 0; i < sorted.length; i++) {
+    const rec = sorted[i];
+    const isVal = rec.dateIso >= validationSplitDate;
+    if (!isVal && rec.dateIso < trainCutoffDate) continue;
+
+    const empiricalTarget = lookupEmpiricalAdsbTarget(rec);
+    if (strictEmpiricalMode && empiricalTarget === null) {
+      continue;
+    }
+
+    const isWeekend = rec.dayOfWeek === 0 || rec.dayOfWeek === 6;
+    const regionPrior = getRegionBaseWeight(rec.regionKey);
+    const cal = getUkCalendarStatus(rec.dateIso, rec.regionKey as UkSector['region']);
+    const eventIntensity = getRegionalEventIntensity(rec.regionKey, rec.dateIso, rec.hourUtc);
+    const fv = extractFeatureVector(
+      {
+        tempC: rec.tempC,
+        totalCloudPct: rec.totalCloudPct,
+        cloudBaseFt: rec.cloudBaseFt,
+        lowCloudPct: rec.lowCloudPct,
+        visibilityKm: rec.visibilityKm,
+        windKt: rec.windKt,
+        gustKt: rec.gustKt,
+        precipMm: rec.precipMm,
+        hourUtc: rec.hourUtc,
+        month: rec.month,
+        dayOfWeek: rec.dayOfWeek,
+        isDay: rec.isDay,
+        isWeekend,
+        regionPrior,
+        isBankHolidayWeekend: cal.isBankHolidayWeekend,
+        isFestiveShutdown: cal.isFestiveShutdown,
+        isSchoolHoliday: cal.isSchoolHoliday,
+        eventIntensity,
+      },
+      effectiveConfig.includeWeekendInteraction
+    );
+    let target = empiricalTarget ?? simulateCalibratedHistoricalAdsb(rec);
+
+    if (!isVal) {
+      if (strictEmpiricalMode && empiricalTarget !== null) {
+        const yr = rec.dateIso.slice(0, 4);
+        if (yr < latestTrainYear) {
+          const curStat = trainYearRegionStats.get(`${yr}|${rec.regionKey}`);
+          const refStat = trainYearRegionStats.get(`${latestTrainYear}|${rec.regionKey}`);
+          if (curStat && refStat && curStat.sum > 0 && curStat.count >= 12 && refStat.count >= 12) {
+            const rolloutRatio = clamp(refStat.sum / refStat.count / (curStat.sum / curStat.count), 0.85, 2.4);
+            target = Number(clamp(target * rolloutRatio, 1, 99).toFixed(2));
+          }
+        }
+      }
+
+      trainX.push(fv);
+      trainY.push(target);
+      trainYSum += target;
+      if (empiricalTarget !== null) matchedTrainingSamples += 1;
+      if (!trainDateStart) trainDateStart = rec.dateIso;
+      trainDateEnd = rec.dateIso;
+      const climKey = `${rec.regionKey}|${rec.month}|${isWeekend ? 1 : 0}`;
+      const bucket = climBuckets.get(climKey);
+      if (bucket) {
+        bucket.sum += target;
+        bucket.count += 1;
+      } else {
+        climBuckets.set(climKey, { sum: target, count: 1 });
+      }
+    } else {
+      valX.push(fv);
+      valY.push(target);
+      valMeta.push(rec);
+      if (empiricalTarget !== null) matchedValidationSamples += 1;
+      if (!valDateStart) valDateStart = rec.dateIso;
+      valDateEnd = rec.dateIso;
+    }
+  }
+
+  const peakW = effectiveConfig.peakSurgeWeight;
+  const severeMult = peakW > 1.0 ? 1 + (peakW - 1) * 1.65 : 1.0;
+  const sampleWeights = trainY.map((y) =>
+    y >= 76 ? severeMult : y >= 52 ? peakW : y >= 35 ? 1 + (peakW - 1) * 0.45 : 1.0
+  );
+
+  // Train both Peak-Weighted Ridge & Peak-Weighted Histogram GBDT strictly on pre-2026 training data
+  const weights = fitRidgeRegression(trainX, trainY, effectiveConfig.ridgeAlpha, sampleWeights);
+  const gbdt = fitHistogramGbdt(trainX, trainY, sampleWeights, {
+    nTrees: 115,
+    maxDepth: 5,
+    learningRate: 0.085,
+    l2Reg: Math.max(3.5, effectiveConfig.ridgeAlpha * 1.5),
+    minChildWeight: 10,
+  });
+  const ensembleGbdtShare = 0.65;
+  const trainMeanY = trainYSum / Math.max(1, trainY.length);
+
+  // Evaluate all 3 architectures side-by-side on the unseen 2026 out-of-time holdout
+  const ridgePreds = valX.map((fv) => dot(weights, fv));
+  const gbdtPreds = valX.map((fv) => predictGbdt(gbdt, fv));
+  const ensemblePreds = valX.map((_, i) => (1 - ensembleGbdtShare) * ridgePreds[i] + ensembleGbdtShare * gbdtPreds[i]);
+
+  const ridgeEval = evaluateHoldoutPredictions(ridgePreds, valY, valMeta, climBuckets, trainMeanY);
+  const gbdtEval = evaluateHoldoutPredictions(gbdtPreds, valY, valMeta, climBuckets, trainMeanY);
+  const ensembleEval = evaluateHoldoutPredictions(ensemblePreds, valY, valMeta, climBuckets, trainMeanY);
+
+  const modelComparison: ModelComparisonRow[] = [
+    {
+      modelType: 'ensemble',
+      label: 'Hybrid Ensemble (GBDT + Ridge)',
+      r2: ensembleEval.r2,
+      rmse: ensembleEval.rmse,
+      daytimeRmse: ensembleEval.daytimeRmse,
+      hotspotRecallPct: ensembleEval.hotspotRecallPct,
+      hotspotPrecisionPct: ensembleEval.hotspotPrecisionPct,
+      severeRecallPct: ensembleEval.severeRecallPct,
+      climatologySkillScore: ensembleEval.climatologySkillScore,
+      rankSpearman: ensembleEval.rankSpearman,
+    },
+    {
+      modelType: 'gbdt',
+      label: 'Gradient Boosted Trees (GBDT)',
+      r2: gbdtEval.r2,
+      rmse: gbdtEval.rmse,
+      daytimeRmse: gbdtEval.daytimeRmse,
+      hotspotRecallPct: gbdtEval.hotspotRecallPct,
+      hotspotPrecisionPct: gbdtEval.hotspotPrecisionPct,
+      severeRecallPct: gbdtEval.severeRecallPct,
+      climatologySkillScore: gbdtEval.climatologySkillScore,
+      rankSpearman: gbdtEval.rankSpearman,
+    },
+    {
+      modelType: 'ridge',
+      label: 'Peak-Weighted Ridge (Linear)',
+      r2: ridgeEval.r2,
+      rmse: ridgeEval.rmse,
+      daytimeRmse: ridgeEval.daytimeRmse,
+      hotspotRecallPct: ridgeEval.hotspotRecallPct,
+      hotspotPrecisionPct: ridgeEval.hotspotPrecisionPct,
+      severeRecallPct: ridgeEval.severeRecallPct,
+      climatologySkillScore: ridgeEval.climatologySkillScore,
+      rankSpearman: ridgeEval.rankSpearman,
+    },
+  ];
+
+  const activeEval =
+    effectiveModelType === 'ridge' ? ridgeEval : effectiveModelType === 'gbdt' ? gbdtEval : ensembleEval;
+
+  // Calibrate 90% prediction uncertainty bands (5th to 95th percentile) from active model's 2026 holdout residuals
+  const use2026Pool = activeEval.residuals2026Daytime.length >= 30;
+  const residualPool = [...(use2026Pool ? activeEval.residuals2026Daytime : activeEval.residualsAllHoldout)].sort(
+    (a, b) => a - b
+  );
   const rawQ05 = computeQuantile(residualPool, 0.05);
   const rawQ95 = computeQuantile(residualPool, 0.95);
   const residualQ05 = Number(Math.min(-2.0, rawQ05).toFixed(2));
@@ -677,7 +1047,7 @@ export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRet
 
   const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const validationCurve: ValidationCurvePoint[] = monthNames.map((label, idx) => {
-    const b = monthlyBuckets[idx + 1];
+    const b = activeEval.monthlyBuckets[idx + 1];
     return {
       monthLabel: label,
       actualMeanCongestion: b.count > 0 ? Number((b.actualSum / b.count).toFixed(1)) : 0,
@@ -686,42 +1056,51 @@ export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRet
     };
   });
 
-  // Compute normalized feature importance excluding intercept
-  const nonIntercept = weights.slice(1).map((w, idx) => ({
-    meta: FEATURE_CATALOG[idx + 1],
-    coef: w,
-    abs: Math.abs(w),
-  }));
-  const totalAbs = nonIntercept.reduce((acc, item) => acc + item.abs, 0) || 1;
-  const featureWeights: FeatureWeightInfo[] = nonIntercept
-    .map((item) => ({
-      feature: item.meta.key,
-      label: item.meta.label,
-      coefficient: Number(item.coef.toFixed(2)),
-      importancePct: Number(((item.abs / totalAbs) * 100).toFixed(1)),
-      direction: (item.coef >= 0 ? 'positive' : 'negative') as 'positive' | 'negative',
-      description: item.meta.description,
-    }))
+  // Compute normalized feature importance (blending tree split-gain share with Ridge magnitude when active)
+  const totalRidgeAbs = weights.slice(1).reduce((acc, w) => acc + Math.abs(w), 0) || 1;
+  const totalGbdtGain = gbdt.featureGain.slice(1).reduce((acc, g) => acc + g, 0) || 1;
+  const gbdtImpShare = effectiveModelType === 'ridge' ? 0 : effectiveModelType === 'gbdt' ? 1 : ensembleGbdtShare;
+
+  const featureWeights: FeatureWeightInfo[] = weights
+    .slice(1)
+    .map((coef, idx) => {
+      const meta = FEATURE_CATALOG[idx + 1];
+      const rShare = Math.abs(coef) / totalRidgeAbs;
+      const gShare = gbdt.featureGain[idx + 1] / totalGbdtGain;
+      const blendedShare = (1 - gbdtImpShare) * rShare + gbdtImpShare * gShare;
+      return {
+        feature: meta.key,
+        label: meta.label,
+        coefficient: Number(coef.toFixed(2)),
+        importancePct: Number((blendedShare * 100).toFixed(1)),
+        direction: (coef >= 0 ? 'positive' : 'negative') as 'positive' | 'negative',
+        description: meta.description,
+      };
+    })
     .sort((a, b) => b.importancePct - a.importancePct);
 
   const artifact: TrainedModelArtifact = {
     weights,
+    gbdt,
+    ensembleGbdtShare,
     config: effectiveConfig,
     adsbUploadedAtIso: activeAdsbStamp,
     customEventsStamp,
     residualQ05,
     residualQ95,
     metrics: {
-      r2,
-      mae,
-      rmse,
-      daytimeMae,
-      daytimeRmse,
-      hotspotRecallPct,
-      hotspotPrecisionPct,
-      severeRecallPct,
-      climatologySkillScore,
-      rankSpearman,
+      activeModelType: effectiveModelType,
+      modelComparison,
+      r2: activeEval.r2,
+      mae: activeEval.mae,
+      rmse: activeEval.rmse,
+      daytimeMae: activeEval.daytimeMae,
+      daytimeRmse: activeEval.daytimeRmse,
+      hotspotRecallPct: activeEval.hotspotRecallPct,
+      hotspotPrecisionPct: activeEval.hotspotPrecisionPct,
+      severeRecallPct: activeEval.severeRecallPct,
+      climatologySkillScore: activeEval.climatologySkillScore,
+      rankSpearman: activeEval.rankSpearman,
       trainingSamples: trainX.length,
       validationSamples: valX.length,
       trainingYears: effectiveConfig.trainingYears,
@@ -739,7 +1118,7 @@ export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRet
       trainedAtIso: new Date().toISOString(),
       featureWeights,
       validationCurve,
-      scatterSample,
+      scatterSample: activeEval.scatterSample,
     },
   };
 
@@ -785,7 +1164,9 @@ function buildDrivers(
     }
   }
 
-  if (sectorCal.isBankHoliday && w.isDay) {
+  if (sectorCal.isFestiveShutdown && w.isDay) {
+    drivers.push('Festive airfield shutdown period — reduced club & tower operations');
+  } else if (sectorCal.isBankHoliday && w.isDay) {
     drivers.push(`${sectorCal.bankHolidayName ?? 'UK Bank Holiday'} — elevated recreational VFR demand`);
   } else if (sectorCal.isBankHolidayWeekend && w.isDay && w.precipMm < 0.3) {
     drivers.push('Bank Holiday long-weekend touring & club fly-out surge');
@@ -835,6 +1216,7 @@ export async function generateNextDayForecast(config?: Partial<TrainingConfig>, 
   ]);
 
   const targetMonth = Number(forecast.targetDateIso.slice(5, 7));
+  const targetDow = new Date(`${forecast.targetDateIso}T00:00:00Z`).getUTCDay();
   const nationalCalendarStatus = getUkCalendarStatus(forecast.targetDateIso);
   const activeTargetDateEvents = getEventsForDateAndHour({ dateIso: forecast.targetDateIso });
   const upcomingUkEvents = getUpcomingUkEvents(forecast.targetDateIso, 8);
@@ -876,45 +1258,48 @@ export async function generateNextDayForecast(config?: Partial<TrainingConfig>, 
           precipMm: w.precipMm,
           hourUtc: h,
           month: targetMonth,
+          dayOfWeek: targetDow,
           isDay: w.isDay,
           isWeekend: forecast.isWeekend,
           regionPrior,
           isBankHolidayWeekend: sectorCal.isBankHolidayWeekend,
+          isFestiveShutdown: sectorCal.isFestiveShutdown,
           isSchoolHoliday: sectorCal.isSchoolHoliday,
           eventIntensity,
         },
         model.config.includeWeekendInteraction
       );
 
-      // Base regression score calibrated by sector-specific local traffic, chokepoint compression & direct NOTAM/event surge
-      const rawPred = dot(model.weights, fv);
+      // Score using selected architecture (Hybrid Ensemble, GBDT, or Peak-Weighted Ridge)
+      const rawPred = predictWithArchitecture(
+        model.config.modelType,
+        model.weights,
+        model.gbdt,
+        model.ensembleGbdtShare,
+        fv
+      );
       const sectorMultiplier = 0.62 + 0.48 * sector.baseTrafficWeight + 0.16 * sector.tmaPinchFactor;
       const directEventDelta = activeEvents
         .filter((ev) => ev.sectorId === sector.id)
         .reduce((maxD, ev) => Math.max(maxD, ev.congestionDeltaPts * 0.55), 0);
-      const weatherGate = w.precipMm >= 2.0 ? 0.45 : 1.0;
+      const weatherGate = w.precipMm >= 2.0 ? 0.35 : w.lowCloudPct >= 85 && w.cloudBaseFt < 1200 ? 0.5 : 1.0;
       const allScore = Math.round(clamp(rawPred * sectorMultiplier + directEventDelta * weatherGate, 1, 99));
 
-      // Altitude Band Splits driven by physical aviation mechanics:
-      // 1) SFC - 1,500 ft: heavy around GA airfields (circuits, microlights, approach/departure)
       const airfieldFactor = sector.category === 'Airfield' ? 1.12 : 0.78;
       const sfcScore = Math.round(
         clamp(allScore * airfieldFactor * (w.cloudBaseFt < 2000 ? 1.15 : 0.92), 1, 99)
       );
 
-      // 2) 1,500 - 3,000 ft: heavy in TMA chokepoint corridors when ceiling allows VFR transit
       const ceilingTransitGate = w.cloudBaseFt >= 1800 ? 1.0 : 0.42;
       const midScore = Math.round(
         clamp(allScore * (0.76 + 0.42 * sector.tmaPinchFactor) * ceilingTransitGate, 1, 99)
       );
 
-      // 3) 3,000 - 5,000 ft: requires high cloud base (>= 3200 ft), peaks on gliding ridges & cross-country
       const highCeilingGate = w.cloudBaseFt >= 3200 ? 1.0 : w.cloudBaseFt >= 2400 ? 0.45 : 0.14;
       const highScore = Math.round(
         clamp(allScore * (0.58 + 0.56 * sector.glidingAffinity) * highCeilingGate, 1, 99)
       );
 
-      // Propagate 2026 holdout 5th/95th residual quantiles into 90% sector confidence intervals
       const nightDamping = w.isDay ? 1.0 : 0.3;
       const q05 = model.residualQ05 * sectorMultiplier * nightDamping;
       const q95 = model.residualQ95 * sectorMultiplier * nightDamping;
@@ -1005,7 +1390,6 @@ export async function generateNextDayForecast(config?: Partial<TrainingConfig>, 
         }
       }
 
-      // Combine synoptic regional correlation (65%) + independent local airfield variance (35%)
       const ukLowSpread = Math.round(0.65 * sumLowDelta + 0.35 * Math.sqrt(sqLowDelta));
       const ukHighSpread = Math.round(0.65 * sumHighDelta + 0.35 * Math.sqrt(sqHighDelta));
 
@@ -1053,10 +1437,6 @@ function classifyHistoricalFlightCategory(rec: RegionalHistoricalHour): FlightCa
   });
 }
 
-/**
- * Finds the closest historical meteorological analogs from the 5-year UK archive
- * for a given sector and tomorrow's forecast hour.
- */
 export async function findHistoricalAnalogs(sectorId: string, hourUtc: number): Promise<HistoricalAnalogSummary> {
   const sector = UK_SECTORS.find((s) => s.id === sectorId) ?? UK_SECTORS[0];
   const safeHour = Math.round(clamp(hourUtc, 0, 23));
@@ -1081,7 +1461,6 @@ export async function findHistoricalAnalogs(sectorId: string, hourUtc: number): 
         )
       : safeHour;
 
-  // Prefer 2021-2025 baseline years for clean historical analog comparison
   const regionalHistory = regionRecords.filter(
     (r) => r.hourUtc === nearestSynoptic && r.dateIso < '2026-01-01'
   );
@@ -1093,7 +1472,6 @@ export async function findHistoricalAnalogs(sectorId: string, hourUtc: number): 
   const sectorMultiplier = 0.62 + 0.48 * sector.baseTrafficWeight + 0.16 * sector.tmaPinchFactor;
   const countFactor = (24 / 100) * (0.6 + sector.baseTrafficWeight * 0.6);
 
-  // Filter by day-type (exact day of week if enough matches, otherwise weekend vs weekday)
   const exactDowMatches = pool.filter(
     (r) => r.dayOfWeek === targetDow && classifyHistoricalFlightCategory(r) === targetCat
   );
@@ -1116,7 +1494,6 @@ export async function findHistoricalAnalogs(sectorId: string, hourUtc: number): 
     ? 'Weekends'
     : 'Weekdays';
 
-  // Score meteorological similarity (lower distance = closer weather analog)
   const scored = candidateRecords
     .map((rec) => {
       const cbDiff = Math.abs(rec.cloudBaseFt - targetWeather.cloudBaseFt) / 2200;
@@ -1147,7 +1524,6 @@ export async function findHistoricalAnalogs(sectorId: string, hourUtc: number): 
     })
     .sort((a, b) => a.distance - b.distance);
 
-  // Deduplicate by dateIso and take the top 18 closest analog days
   const seenDates = new Set<string>();
   const selected: HistoricalAnalogExample[] = [];
   for (const item of scored) {

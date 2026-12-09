@@ -604,6 +604,7 @@ export interface CalendarDayStatus {
   isBankHoliday: boolean;
   bankHolidayName: string | null;
   isBankHolidayWeekend: boolean;
+  isFestiveShutdown?: boolean;
   isSchoolHoliday: boolean;
   schoolHolidayName: string | null;
 }
@@ -675,7 +676,24 @@ export interface HistoricalScatterPoint {
   region: string;
 }
 
+export type ModelArchitecture = 'ensemble' | 'gbdt' | 'ridge';
+
+export interface ModelComparisonRow {
+  modelType: ModelArchitecture;
+  label: string;
+  r2: number;
+  rmse: number;
+  daytimeRmse: number;
+  hotspotRecallPct: number;
+  hotspotPrecisionPct: number;
+  severeRecallPct: number;
+  climatologySkillScore: number;
+  rankSpearman: number;
+}
+
 export interface ModelMetrics {
+  activeModelType?: ModelArchitecture;
+  modelComparison?: ModelComparisonRow[];
   r2: number;
   mae: number;
   rmse: number;
@@ -722,6 +740,7 @@ export interface ForecastResponse {
 }
 
 export interface TrainingConfig {
+  modelType?: ModelArchitecture;
   trainingYears: number;
   ridgeAlpha: number;
   peakSurgeWeight?: number;

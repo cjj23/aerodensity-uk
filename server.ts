@@ -180,9 +180,11 @@ async function startServer() {
 
   app.post('/api/model/train', async (req, res) => {
     try {
-      const { trainingYears, ridgeAlpha, peakSurgeWeight, includeWeekendInteraction } = req.body ?? {};
+      const { modelType, trainingYears, ridgeAlpha, peakSurgeWeight, includeWeekendInteraction } = req.body ?? {};
       const payload = await generateNextDayForecast(
         {
+          modelType:
+            modelType === 'ridge' || modelType === 'gbdt' || modelType === 'ensemble' ? modelType : undefined,
           trainingYears: typeof trainingYears === 'number' ? trainingYears : undefined,
           ridgeAlpha: typeof ridgeAlpha === 'number' ? ridgeAlpha : undefined,
           peakSurgeWeight: typeof peakSurgeWeight === 'number' ? peakSurgeWeight : undefined,
@@ -225,6 +227,10 @@ async function startServer() {
 
       const payload = await generateNextDayForecast(
         {
+          modelType:
+            config?.modelType === 'ridge' || config?.modelType === 'gbdt' || config?.modelType === 'ensemble'
+              ? config.modelType
+              : undefined,
           trainingYears: typeof config?.trainingYears === 'number' ? config.trainingYears : undefined,
           ridgeAlpha: typeof config?.ridgeAlpha === 'number' ? config.ridgeAlpha : undefined,
           peakSurgeWeight: typeof config?.peakSurgeWeight === 'number' ? config.peakSurgeWeight : undefined,
@@ -247,9 +253,11 @@ async function startServer() {
   app.delete('/api/adsb/dataset', async (req, res) => {
     try {
       clearAdsbDataset();
-      const { trainingYears, ridgeAlpha, peakSurgeWeight, includeWeekendInteraction } = req.body ?? {};
+      const { modelType, trainingYears, ridgeAlpha, peakSurgeWeight, includeWeekendInteraction } = req.body ?? {};
       const payload = await generateNextDayForecast(
         {
+          modelType:
+            modelType === 'ridge' || modelType === 'gbdt' || modelType === 'ensemble' ? modelType : undefined,
           trainingYears: typeof trainingYears === 'number' ? trainingYears : undefined,
           ridgeAlpha: typeof ridgeAlpha === 'number' ? ridgeAlpha : undefined,
           peakSurgeWeight: typeof peakSurgeWeight === 'number' ? peakSurgeWeight : undefined,

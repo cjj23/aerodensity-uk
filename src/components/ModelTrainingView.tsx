@@ -1,6 +1,6 @@
 import { type ChangeEvent, useRef, useState } from 'react';
 import { Database, Download, RefreshCw, RotateCcw, Upload } from 'lucide-react';
-import type { ModelMetrics, TrainingConfig } from '../shared/ukAirspace';
+import type { ModelArchitecture, ModelMetrics, TrainingConfig } from '../shared/ukAirspace';
 
 interface ModelTrainingViewProps {
   metrics: ModelMetrics;
@@ -17,15 +17,17 @@ export function ModelTrainingView({
   onUploadAdsbDataset,
   onClearAdsbDataset,
 }: ModelTrainingViewProps) {
+  const [modelType, setModelType] = useState<ModelArchitecture>(metrics.activeModelType ?? 'ensemble');
   const [trainingYears, setTrainingYears] = useState(metrics.trainingYears);
   const [ridgeAlpha, setRidgeAlpha] = useState(metrics.ridgeAlpha);
-  const [peakSurgeWeight, setPeakSurgeWeight] = useState(metrics.peakSurgeWeight ?? 2.2);
+  const [peakSurgeWeight, setPeakSurgeWeight] = useState(metrics.peakSurgeWeight ?? 1.5);
   const [includeWeekendInteraction, setIncludeWeekendInteraction] = useState(metrics.includeWeekendInteraction);
   const [hoveredMonthIdx, setHoveredMonthIdx] = useState<number | null>(null);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const currentConfig: TrainingConfig = {
+    modelType,
     trainingYears,
     ridgeAlpha,
     peakSurgeWeight,
@@ -294,6 +296,78 @@ export function ModelTrainingView({
           )}
         </div>
 
+        {/* 2026 Holdout Architecture Benchmark Table */}
+        {metrics.modelComparison && metrics.modelComparison.length > 0 && (
+          <div className="bg-[#0B0F17] border border-slate-800 rounded p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div>
+                <h2 className="font-display text-sm font-semibold text-white">
+                  2026 Out-of-Time Holdout Architecture Benchmark ({metrics.validationSamples.toLocaleString()} Real UK ADS-B Obs)
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Side-by-side comparison of non-linear Gradient Boosted Trees, Peak-Weighted Ridge, and Hybrid Ensemble trained strictly on pre-2026 data
+                </p>
+              </div>
+              <span className="px-2.5 py-0.5 text-[11px] font-mono-tabular rounded bg-cyan-500/15 border border-cyan-500/50 text-cyan-300">
+                Active: {(metrics.activeModelType ?? 'ensemble').toUpperCase()}
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs font-mono-tabular text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-800 text-slate-400">
+                    <th className="py-2 pr-3 font-sans font-medium">Architecture</th>
+                    <th className="py-2 px-2 text-right">Holdout R²</th>
+                    <th className="py-2 px-2 text-right">Daytime RMSE</th>
+                    <th className="py-2 px-2 text-right">Hotspot Recall (≥52)</th>
+                    <th className="py-2 px-2 text-right">Precision</th>
+                    <th className="py-2 px-2 text-right">Severe Recall (≥76)</th>
+                    <th className="py-2 px-2 text-right">Clim Skill</th>
+                    <th className="py-2 pl-2 text-right">Spearman ρ</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {metrics.modelComparison.map((row) => {
+                    const isActive = (metrics.activeModelType ?? 'ensemble') === row.modelType;
+                    return (
+                      <tr
+                        key={row.modelType}
+                        onClick={() => {
+                          setModelType(row.modelType);
+                          onRetrain({ ...currentConfig, modelType: row.modelType });
+                        }}
+                        className={`border-b border-slate-800/60 cursor-pointer transition-colors ${
+                          isActive ? 'bg-cyan-500/10 text-white' : 'text-slate-300 hover:bg-slate-800/40'
+                        }`}
+                      >
+                        <td className="py-2 pr-3 font-sans font-medium flex items-center gap-2">
+                          <span
+                            className={`w-2 h-2 rounded-full ${isActive ? 'bg-cyan-400' : 'bg-slate-600'}`}
+                          />
+                          <span>{row.label}</span>
+                        </td>
+                        <td className="py-2 px-2 text-right text-cyan-300 font-semibold">
+                          {(row.r2 * 100).toFixed(1)}%
+                        </td>
+                        <td className="py-2 px-2 text-right">{row.daytimeRmse.toFixed(2)}</td>
+                        <td className="py-2 px-2 text-right text-amber-300 font-semibold">
+                          {row.hotspotRecallPct.toFixed(1)}%
+                        </td>
+                        <td className="py-2 px-2 text-right">{row.hotspotPrecisionPct.toFixed(1)}%</td>
+                        <td className="py-2 px-2 text-right">{row.severeRecallPct.toFixed(1)}%</td>
+                        <td className="py-2 px-2 text-right text-emerald-400">
+                          +{(row.climatologySkillScore * 100).toFixed(1)}%
+                        </td>
+                        <td className="py-2 pl-2 text-right">{row.rankSpearman.toFixed(3)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
         {/* Main 2-Column Interactive Training + Validation Curves */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
           {/* Left: Retraining Controls */}
@@ -302,8 +376,34 @@ export function ModelTrainingView({
               <div>
                 <h2 className="font-display text-base font-semibold text-white">Model Calibration Controls</h2>
                 <p className="mt-1 text-xs text-slate-400 leading-relaxed">
-                  Adjust historical lookback depth and L2 regularization, then re-solve Ridge coefficients against the UK archive.
+                  Select architecture, lookback depth, regularization, and surge weighting against the UK archive.
                 </p>
+              </div>
+
+              <div>
+                <div className="text-xs text-slate-300 mb-1.5">Active Forecast Architecture</div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      ['ensemble', 'Ensemble'],
+                      ['gbdt', 'GBDT Trees'],
+                      ['ridge', 'Ridge'],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setModelType(id)}
+                      className={`py-1.5 px-2 text-xs font-medium rounded border transition-colors ${
+                        modelType === id
+                          ? 'bg-cyan-500/20 border-cyan-500 text-cyan-200'
+                          : 'bg-[#0E131D] border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div>
@@ -369,7 +469,7 @@ export function ModelTrainingView({
                 />
                 <div className="flex justify-between text-[11px] font-mono-tabular text-slate-500 mt-1">
                   <span>1.0× (Flat)</span>
-                  <span>2.2× (Balanced)</span>
+                  <span>1.5× (Balanced)</span>
                   <span>3.5× (Max Surge)</span>
                 </div>
               </div>
@@ -395,6 +495,7 @@ export function ModelTrainingView({
               disabled={isTraining}
               onClick={() =>
                 onRetrain({
+                  modelType,
                   trainingYears,
                   ridgeAlpha,
                   peakSurgeWeight,

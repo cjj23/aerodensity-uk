@@ -20,20 +20,45 @@ async function main() {
     );
   }
 
-  const weightsToSweep = [1.0, 1.8, 2.2, 2.5, 3.0];
-  console.log('Peak Surge Weight Sweep (Pre-2026 Train -> Full 2026 Out-of-Time Holdout):');
+  const t0 = Date.now();
+  const defaultArtifact = await trainOrGetModel(
+    { modelType: 'ensemble', trainingYears: 4, ridgeAlpha: 3.5, peakSurgeWeight: 1.5 },
+    true
+  );
+  const trainMs = Date.now() - t0;
+
+  if (defaultArtifact.metrics.modelComparison) {
+    console.log(`Architecture Benchmark on Full 2026 Out-of-Time Holdout (trained in ${trainMs} ms, Peak Weight = 1.5x):`);
+    console.log(
+      'Architecture                    | Holdout R² | All RMSE | Day RMSE | Hotspot Recall (≥52) | Hotspot Prec | Severe Recall (≥76) | Clim Skill | Spearman ρ'
+    );
+    console.log('-'.repeat(146));
+    for (const row of defaultArtifact.metrics.modelComparison) {
+      console.log(
+        `${row.label.padEnd(31)} |   ${(row.r2 * 100).toFixed(1).padStart(5)}%   |  ${row.rmse
+          .toFixed(2)
+          .padStart(6)}  |  ${row.daytimeRmse.toFixed(2).padStart(6)}  |        ${row.hotspotRecallPct
+          .toFixed(1)
+          .padStart(5)}%        |    ${row.hotspotPrecisionPct.toFixed(1).padStart(5)}%    |       ${row.severeRecallPct
+          .toFixed(1)
+          .padStart(5)}%        |   +${(row.climatologySkillScore * 100).toFixed(1).padStart(4)}%   |   ${row.rankSpearman.toFixed(3)}`
+      );
+    }
+    console.log('');
+  }
+
+  const weightsToSweep = [1.0, 1.5, 2.2, 2.5, 3.0];
+  console.log('Hybrid Ensemble Peak Surge Weight Sweep (Pre-2026 Train -> Full 2026 Out-of-Time Holdout):');
   console.log(
     'Weight | Holdout R² | All RMSE | Day RMSE | Hotspot Recall (≥52) | Hotspot Prec | Severe Recall (≥76) | Clim Skill | Spearman ρ'
   );
   console.log('-'.repeat(122));
 
-  const defaultArtifact = await trainOrGetModel({ trainingYears: 4, ridgeAlpha: 3.5, peakSurgeWeight: 2.2 }, true);
-
   for (const w of weightsToSweep) {
     const art =
-      w === 2.2
+      w === 1.5
         ? defaultArtifact
-        : await trainOrGetModel({ trainingYears: 4, ridgeAlpha: 3.5, peakSurgeWeight: w }, true);
+        : await trainOrGetModel({ modelType: 'ensemble', trainingYears: 4, ridgeAlpha: 3.5, peakSurgeWeight: w }, true);
     const m = art.metrics;
     console.log(
       ` ${w.toFixed(1)}x  |   ${(m.r2 * 100).toFixed(1).padStart(5)}%   |  ${m.rmse
@@ -47,7 +72,9 @@ async function main() {
   }
 
   const m = defaultArtifact.metrics;
-  console.log('\n--- Default Production Configuration Summary (Peak Surge Weight = 2.2x, Ridge α = 3.5) ---');
+  console.log(
+    `\n--- Default Production Configuration Summary (${m.activeModelType?.toUpperCase()}, Peak Surge Weight = 1.5x, Ridge α = 3.5) ---`
+  );
   console.log(`  ADS-B Mode:              ${m.adsbSource}`);
   console.log(
     `  Training Split (<2026):  ${m.trainingSamples.toLocaleString()} real regional-hour samples (${m.dateRangeStart} -> ${m.dateRangeEnd})`
@@ -74,10 +101,10 @@ async function main() {
     );
   }
 
-  console.log('\n--- Top 6 Learned Feature Drivers ---');
-  for (const fw of m.featureWeights.slice(0, 6)) {
+  console.log('\n--- Top 8 Feature Drivers (Blended Gain & Ridge Coefficient) ---');
+  for (const fw of m.featureWeights.slice(0, 8)) {
     const sign = fw.coefficient >= 0 ? '+' : '';
-    console.log(`  ${fw.label.padEnd(34)} ${sign}${fw.coefficient.toFixed(2).padStart(6)} (${fw.importancePct.toFixed(1)}%)`);
+    console.log(`  ${fw.label.padEnd(34)} β=${sign}${fw.coefficient.toFixed(2).padStart(6)} (${fw.importancePct.toFixed(1)}%)`);
   }
 }
 
