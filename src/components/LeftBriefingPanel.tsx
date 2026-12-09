@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Crosshair, Eye, History, Layers, Wind } from 'lucide-react';
+import { Crosshair, Eye, History, Layers, Sparkles, Wind } from 'lucide-react';
 import {
   ALTITUDE_BANDS,
   type AltitudeBandId,
@@ -50,6 +50,43 @@ export function LeftBriefingPanel({
 
   const [analogs, setAnalogs] = useState<HistoricalAnalogSummary | null>(null);
   const [analogsLoading, setAnalogsLoading] = useState(false);
+
+  const [aiBriefing, setAiBriefing] = useState<{
+    source: 'gemini-ai' | 'local-fallback';
+    model: string;
+    summary: string;
+    recommendations: string[];
+    callTokens: number;
+    callCostUsd: number;
+  } | null>(null);
+  const [sessionUsage, setSessionUsage] = useState<{
+    totalTokens: number;
+    estimatedCostUsd: number;
+    llmCalls: number;
+  } | null>(null);
+  const [aiBriefingLoading, setAiBriefingLoading] = useState(false);
+
+  const handleGenerateBriefing = async () => {
+    if (!sector?.id) return;
+    setAiBriefingLoading(true);
+    try {
+      const res = await fetch(
+        `/api/briefing?sectorId=${encodeURIComponent(sector.id)}&hourUtc=${selectedHourUtc}`
+      );
+      if (res.ok) {
+        const data = (await res.json()) as {
+          briefing: NonNullable<typeof aiBriefing>;
+          usage: NonNullable<typeof sessionUsage>;
+        };
+        setAiBriefing(data.briefing);
+        setSessionUsage(data.usage);
+      }
+    } catch {
+      // Ignore transient errors
+    } finally {
+      setAiBriefingLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (!sector?.id) return;
@@ -380,6 +417,47 @@ export function LeftBriefingPanel({
               <p className="mt-2.5 text-[11px] text-slate-400 leading-relaxed border-t border-slate-800/70 pt-2">
                 {sector.runwayOrAirspaceNote}
               </p>
+            </div>
+
+            {/* AI Pre-Flight Briefing & Token Usage */}
+            <div className="bg-[#0E131D] border border-slate-800 rounded-md p-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-[11px] text-cyan-300 uppercase tracking-wider font-medium">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>AI Briefing & Cost</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleGenerateBriefing}
+                  disabled={aiBriefingLoading}
+                  className="px-2 py-0.5 text-[11px] rounded bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-500/40 disabled:opacity-50"
+                >
+                  {aiBriefingLoading ? 'Generating...' : 'Generate'}
+                </button>
+              </div>
+              {aiBriefing ? (
+                <div className="space-y-1.5 text-xs text-slate-300">
+                  <p className="leading-snug">{aiBriefing.summary}</p>
+                  <ul className="space-y-0.5 text-[11px] text-slate-400">
+                    {aiBriefing.recommendations.map((rec) => (
+                      <li key={rec}>• {rec}</li>
+                    ))}
+                  </ul>
+                  <div className="pt-1 border-t border-slate-800 flex items-center justify-between text-[10px] font-mono text-slate-400">
+                    <span>
+                      {aiBriefing.source === 'gemini-ai' ? aiBriefing.model : 'local fallback'}
+                    </span>
+                    <span>
+                      {aiBriefing.callTokens} tok · ${aiBriefing.callCostUsd.toFixed(5)}
+                      {sessionUsage ? ` (sess: ${sessionUsage.totalTokens} tok)` : ''}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-[11px] text-slate-500">
+                  Generate an AI sortie summary and track Gemini token cost per run.
+                </p>
+              )}
             </div>
           </div>
         </div>
