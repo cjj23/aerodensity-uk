@@ -2,16 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 
-const ALLOWED_ROOT_FILES = [
-  '.env.example',
-  '.gitignore',
-  'index.html',
-  'metadata.json',
-  'package.json',
-  'server.ts',
-  'tsconfig.json',
-  'vite.config.ts',
-];
+const EXCLUDED_ROOT_NAMES = new Set([
+  '.DS_Store',
+  'server.js',
+]);
+
+const PRECOMPRESSED_EXTS = new Set(['.mp4', '.jpg', '.jpeg', '.png', '.pdf', '.pptx', '.zip', '.gz']);
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -33,38 +29,44 @@ function crc32(buf: Buffer): number {
   return (c ^ 0xffffffff) >>> 0;
 }
 
+function isAllowedRootFile(name: string): boolean {
+  if (EXCLUDED_ROOT_NAMES.has(name)) return false;
+  if (name.endsWith('.log') || name.endsWith('.zip')) return false;
+  if (name.startsWith('.env') && name !== '.env.example') return false;
+  if (name.startsWith('.') && name !== '.env.example' && name !== '.gitignore' && name !== '.dockerignore') {
+    return false;
+  }
+  return true;
+}
+
 function collectProjectFiles(rootDir: string): Array<{ relPath: string; data: Buffer }> {
   const results: Array<{ relPath: string; data: Buffer }> = [];
 
-  for (const name of ALLOWED_ROOT_FILES) {
-    const full = path.join(rootDir, name);
-    if (fs.existsSync(full) && fs.statSync(full).isFile()) {
-      results.push({ relPath: name, data: fs.readFileSync(full) });
+  for (const entry of fs.readdirSync(rootDir, { withFileTypes: true })) {
+    if (entry.isFile() && isAllowedRootFile(entry.name)) {
+      results.push({ relPath: entry.name, data: fs.readFileSync(path.join(rootDir, entry.name)) });
     }
   }
 
-  const walkSrc = (dir: string, relBase: string) => {
+  const walkDir = (dir: string, relBase: string) => {
     const entries = fs.readdirSync(dir, { withFileTypes: true });
     for (const entry of entries) {
-      if (entry.name.startsWith('.')) continue;
+      if (entry.name.startsWith('.') || entry.name.endsWith('.tmp')) continue;
       const full = path.join(dir, entry.name);
       const rel = `${relBase}/${entry.name}`;
       if (entry.isDirectory()) {
-        walkSrc(full, rel);
+        walkDir(full, rel);
       } else if (entry.isFile()) {
         results.push({ relPath: rel, data: fs.readFileSync(full) });
       }
     }
   };
 
-  const srcDir = path.join(rootDir, 'src');
-  if (fs.existsSync(srcDir) && fs.statSync(srcDir).isDirectory()) {
-    walkSrc(srcDir, 'src');
-  }
-
-  const dataDir = path.join(rootDir, 'data');
-  if (fs.existsSync(dataDir) && fs.statSync(dataDir).isDirectory()) {
-    walkSrc(dataDir, 'data');
+  for (const sub of ['src', 'data', 'scripts']) {
+    const subDir = path.join(rootDir, sub);
+    if (fs.existsSync(subDir) && fs.statSync(subDir).isDirectory()) {
+      walkDir(subDir, sub);
+    }
   }
 
   return results;
@@ -79,36 +81,37 @@ export function buildProjectZipBuffer(rootDir: string): Buffer {
   for (const file of files) {
     const nameBuf = Buffer.from(file.relPath, 'utf8');
     const raw = file.data;
-    const compressed = zlib.deflateRawSync(raw);
+    const ext = path.extname(file.relPath).toLowerCase();
+    const useStore = PRECOMPRESSED_EXTS.has(ext);
+    const method = useStore ? 0 : 8;
+    const payload = useStore ? raw : zlib.deflateRawSync(raw);
     const crc = crc32(raw);
 
-    // Local file header (30 bytes + filename)
     const localHeader = Buffer.alloc(30);
-    localHeader.writeUInt32LE(0x04034b50, 0); // signature
-    localHeader.writeUInt16LE(20, 4); // version needed
-    localHeader.writeUInt16LE(0x0800, 6); // UTF-8 flag
-    localHeader.writeUInt16LE(8, 8); // deflate compression
-    localHeader.writeUInt16LE(0, 10); // mod time
-    localHeader.writeUInt16LE(0x5421, 12); // mod date
+    localHeader.writeUInt32LE(0x04034b50, 0);
+    localHeader.writeUInt16LE(20, 4);
+    localHeader.writeUInt16LE(0x0800, 6);
+    localHeader.writeUInt16LE(method, 8);
+    localHeader.writeUInt16LE(0, 10);
+    localHeader.writeUInt16LE(0x5421, 12);
     localHeader.writeUInt32LE(crc, 14);
-    localHeader.writeUInt32LE(compressed.length, 18);
+    localHeader.writeUInt32LE(payload.length, 18);
     localHeader.writeUInt32LE(raw.length, 22);
     localHeader.writeUInt16LE(nameBuf.length, 26);
-    localHeader.writeUInt16LE(0, 28); // extra len
+    localHeader.writeUInt16LE(0, 28);
 
-    localParts.push(localHeader, nameBuf, compressed);
+    localParts.push(localHeader, nameBuf, payload);
 
-    // Central directory header (46 bytes + filename)
     const centralHeader = Buffer.alloc(46);
     centralHeader.writeUInt32LE(0x02014b50, 0);
     centralHeader.writeUInt16LE(20, 4);
     centralHeader.writeUInt16LE(20, 6);
     centralHeader.writeUInt16LE(0x0800, 8);
-    centralHeader.writeUInt16LE(8, 10);
+    centralHeader.writeUInt16LE(method, 10);
     centralHeader.writeUInt16LE(0, 12);
     centralHeader.writeUInt16LE(0x5421, 14);
     centralHeader.writeUInt32LE(crc, 16);
-    centralHeader.writeUInt32LE(compressed.length, 20);
+    centralHeader.writeUInt32LE(payload.length, 20);
     centralHeader.writeUInt32LE(raw.length, 24);
     centralHeader.writeUInt16LE(nameBuf.length, 28);
     centralHeader.writeUInt16LE(0, 30);
@@ -119,7 +122,7 @@ export function buildProjectZipBuffer(rootDir: string): Buffer {
     centralHeader.writeUInt32LE(offset, 42);
 
     centralParts.push(centralHeader, nameBuf);
-    offset += localHeader.length + nameBuf.length + compressed.length;
+    offset += localHeader.length + nameBuf.length + payload.length;
   }
 
   const centralDirBuf = Buffer.concat(centralParts);

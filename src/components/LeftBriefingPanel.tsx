@@ -1,11 +1,12 @@
 import { type FormEvent, useEffect, useState } from 'react';
-import { Calendar, Crosshair, Eye, History, Layers, Plus, Radio, Sparkles, Trash2, Volume2, VolumeX, Wind } from 'lucide-react';
+import { Calendar, Crosshair, Eye, History, Layers, Plus, Radio, ShieldAlert, ShieldCheck, Sparkles, Trash2, Volume2, VolumeX, Wind } from 'lucide-react';
 import {
   ALTITUDE_BANDS,
   type AirspaceEventInfo,
   type AirspaceEventType,
   type AltitudeBandId,
   type CalendarDayStatus,
+  type ForecastPolicyMode,
   type HistoricalAnalogSummary,
   type SectorHourForecast,
   type UkSector,
@@ -15,6 +16,9 @@ import { flightCategoryStyle, scoreToHex, scoreToTextClass } from '../utils/cong
 interface LeftBriefingPanelProps {
   sectors: UkSector[];
   sectorForecasts: Record<string, SectorHourForecast[]>;
+  nominalSectorForecasts?: Record<string, SectorHourForecast[]>;
+  policyMode?: ForecastPolicyMode;
+  onChangePolicyMode?: (mode: ForecastPolicyMode) => void;
   selectedSectorId: string;
   onSelectSector: (sectorId: string) => void;
   selectedHourUtc: number;
@@ -51,6 +55,9 @@ interface LeftBriefingPanelProps {
 export function LeftBriefingPanel({
   sectors,
   sectorForecasts,
+  nominalSectorForecasts,
+  policyMode = 'jsp453',
+  onChangePolicyMode,
   selectedSectorId,
   onSelectSector,
   selectedHourUtc,
@@ -168,6 +175,52 @@ export function LeftBriefingPanel({
 
   return (
     <aside className="w-full lg:w-[356px] shrink-0 bg-[#0B0F17] border-b lg:border-b-0 lg:border-r border-slate-800 flex flex-col overflow-y-auto">
+      {/* Option 4: Forecast Policy & Confidence Display Switcher */}
+      {onChangePolicyMode && (
+        <div className="p-4 border-b border-slate-800 bg-[#0D131F]/80">
+          <div className="flex items-center justify-between mb-2">
+            <h2 className="font-display text-xs font-semibold tracking-wider uppercase text-slate-300">
+              Forecast Policy & Confidence View
+            </h2>
+            <span className="font-mono-tabular text-[11px] text-slate-400">
+              {policyMode === 'robust' ? '95th% Upper CI' : '50th% Nominal'}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => onChangePolicyMode('jsp453')}
+              className={`px-2.5 py-2 text-left rounded border transition-colors ${
+                policyMode === 'jsp453'
+                  ? 'bg-cyan-500/15 border-cyan-500/70 text-cyan-200'
+                  : 'bg-[#111827] border-slate-800 text-slate-300 hover:border-slate-700'
+              }`}
+            >
+              <div className="flex items-center gap-1.5 text-xs font-semibold">
+                <ShieldCheck className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                <span>Expected (JSP 453)</span>
+              </div>
+              <div className="text-[10px] text-slate-400 mt-0.5">Nominal forecast · 78.1% prec</div>
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangePolicyMode('robust')}
+              className={`px-2.5 py-2 text-left rounded border transition-colors ${
+                policyMode === 'robust'
+                  ? 'bg-amber-500/15 border-amber-500/70 text-amber-200'
+                  : 'bg-[#111827] border-slate-800 text-slate-300 hover:border-slate-700'
+              }`}
+            >
+              <div className="flex items-center gap-1.5 text-xs font-semibold">
+                <ShieldAlert className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span>Worst-Case (Robust)</span>
+              </div>
+              <div className="text-[10px] text-slate-400 mt-0.5">90% CI upper surge bound</div>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Altitude Band Selector */}
       <div className="p-4 border-b border-slate-800">
         <div className="flex items-center justify-between mb-2.5">
@@ -371,37 +424,97 @@ export function LeftBriefingPanel({
             </select>
 
             {/* Primary Congestion & Flight Category Readout */}
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <div className="p-3 bg-[#111827] border border-slate-800 rounded">
-                <div className="text-[11px] text-slate-400 uppercase tracking-wider">Congestion</div>
-                <div className="mt-1 flex items-baseline gap-1.5">
-                  <span className={`font-mono-tabular text-2xl font-bold ${scoreToTextClass(bandData.congestionScore)}`}>
-                    {bandData.congestionScore}
-                  </span>
-                  <span className="font-mono-tabular text-xs text-slate-400">
-                    /100 ({bandData.congestionScoreLow}–{bandData.congestionScoreHigh})
-                  </span>
-                </div>
-                <div className="mt-0.5 text-xs text-slate-300">{bandData.densityLabel} density</div>
-              </div>
+            {(() => {
+              const nomBand = nominalSectorForecasts?.[sector.id]?.[selectedHourUtc]?.bands[altitudeBand] ?? bandData;
+              const robustDelta = bandData.congestionScore - nomBand.congestionScore;
+              const tierUpgraded =
+                policyMode === 'robust' &&
+                ((nomBand.congestionScore < 52 && bandData.congestionScore >= 52) ||
+                  (nomBand.congestionScore < 76 && bandData.congestionScore >= 76));
+              const confPct = current.confidencePct ?? 84;
+              const confLevel = current.confidenceLevel ?? 'High';
+              const confBadgeStyle =
+                confLevel === 'High'
+                  ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300'
+                  : confLevel === 'Moderate'
+                  ? 'bg-amber-500/15 border-amber-500/50 text-amber-300'
+                  : 'bg-rose-500/15 border-rose-500/50 text-rose-300';
 
-              <div className="p-3 bg-[#111827] border border-slate-800 rounded">
-                <div className="text-[11px] text-slate-400 uppercase tracking-wider">Est. Traffic (90% CI)</div>
-                <div className="mt-1 flex items-baseline gap-1.5 flex-wrap">
-                  <span className="font-mono-tabular text-2xl font-bold text-slate-100">
-                    {bandData.projectedAircraft}
-                  </span>
-                  <span className="font-mono-tabular text-xs text-slate-400">
-                    ac/25nm ({bandData.projectedAircraftLow}–{bandData.projectedAircraftHigh})
-                  </span>
-                </div>
-                {catStyle && (
-                  <div className={`mt-0.5 text-xs font-medium ${catStyle.textClass}`}>
-                    {catStyle.symbol} {catStyle.label}
+              return (
+                <>
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <div
+                      className={`p-3 bg-[#111827] border rounded ${
+                        policyMode === 'robust' ? 'border-amber-500/40' : 'border-slate-800'
+                      }`}
+                    >
+                      <div className="text-[11px] text-slate-400 uppercase tracking-wider">
+                        {policyMode === 'robust' ? '95th% Congestion' : 'Congestion'}
+                      </div>
+                      <div className="mt-1 flex items-baseline gap-1.5 flex-wrap">
+                        <span
+                          className={`font-mono-tabular text-2xl font-bold ${scoreToTextClass(
+                            bandData.congestionScore
+                          )}`}
+                        >
+                          {bandData.congestionScore}
+                        </span>
+                        <span className="font-mono-tabular text-xs text-slate-400">
+                          {policyMode === 'robust'
+                            ? `/100 (Exp ${nomBand.congestionScore}, +${robustDelta})`
+                            : `/100 (${bandData.congestionScoreLow}–${bandData.congestionScoreHigh})`}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 text-xs text-slate-300">{bandData.densityLabel} density</div>
+                    </div>
+
+                    <div
+                      className={`p-3 bg-[#111827] border rounded ${
+                        policyMode === 'robust' ? 'border-amber-500/40' : 'border-slate-800'
+                      }`}
+                    >
+                      <div className="text-[11px] text-slate-400 uppercase tracking-wider">
+                        {policyMode === 'robust' ? '95th% Traffic' : 'Est. Traffic (90% CI)'}
+                      </div>
+                      <div className="mt-1 flex items-baseline gap-1.5 flex-wrap">
+                        <span className="font-mono-tabular text-2xl font-bold text-slate-100">
+                          {bandData.projectedAircraft}
+                        </span>
+                        <span className="font-mono-tabular text-xs text-slate-400">
+                          {policyMode === 'robust'
+                            ? `ac/25nm (Exp ${nomBand.projectedAircraft})`
+                            : `ac/25nm (${bandData.projectedAircraftLow}–${bandData.projectedAircraftHigh})`}
+                        </span>
+                      </div>
+                      {catStyle && (
+                        <div className={`mt-0.5 text-xs font-medium ${catStyle.textClass}`}>
+                          {catStyle.symbol} {catStyle.label}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                )}
-              </div>
-            </div>
+
+                  {/* Pilot Forecast Confidence & Policy Escalation Banner */}
+                  <div className="px-3 py-2 bg-[#0E131D] border border-slate-800 rounded space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-slate-400 uppercase tracking-wider">Forecast Confidence</span>
+                      <span className={`px-2 py-0.5 text-[11px] font-mono-tabular font-semibold rounded border ${confBadgeStyle}`}>
+                        {confLevel.toUpperCase()} · {confPct}%
+                      </span>
+                    </div>
+                    {current.confidenceReason && (
+                      <p className="text-[11px] text-slate-400 leading-snug">{current.confidenceReason}</p>
+                    )}
+                    {tierUpgraded && (
+                      <p className="text-[11px] text-amber-300 font-medium pt-0.5">
+                        ⚠ Robust 95th% policy upgrades sector from {nomBand.densityLabel} ({nomBand.congestionScore}) →{' '}
+                        {bandData.densityLabel} ({bandData.congestionScore}).
+                      </p>
+                    )}
+                  </div>
+                </>
+              );
+            })()}
 
             {/* Hourly Weather Telemetry Table */}
             <div className="border border-slate-800 rounded divide-y divide-slate-800/80 bg-[#0E131D]">

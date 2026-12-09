@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, RefreshCw, Volume2, VolumeX, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, RefreshCw, ShieldAlert, Volume2, VolumeX, X } from 'lucide-react';
 import { BottomTrajectoryTray } from './components/BottomTrajectoryTray';
 import { CorridorBreakdownView } from './components/CorridorBreakdownView';
 import { LeftBriefingPanel } from './components/LeftBriefingPanel';
@@ -8,8 +8,12 @@ import { UkMapStage } from './components/UkMapStage';
 import type {
   AirspaceEventType,
   AltitudeBandId,
+  BandForecast,
+  ForecastPolicyMode,
   ForecastResponse,
+  HourlyUkSummary,
   LowerAirspaceVolume,
+  SectorHourForecast,
   TrainingConfig,
 } from './shared/ukAirspace';
 import {
@@ -38,6 +42,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('map');
+  const [policyMode, setPolicyMode] = useState<ForecastPolicyMode>('jsp453');
   const [selectedHourUtc, setSelectedHourUtc] = useState<number>(11);
   const [altitudeBand, setAltitudeBand] = useState<AltitudeBandId>('all');
   const [selectedSectorId, setSelectedSectorId] = useState<string>('bov-cor');
@@ -171,15 +176,74 @@ export default function App() {
     return () => clearInterval(timer);
   }, [isPlaying]);
 
+  const effectiveSectorForecasts = useMemo<Record<string, SectorHourForecast[]>>(() => {
+    if (!data) return {};
+    if (policyMode === 'jsp453') return data.sectorForecasts;
+
+    const densityForScore = (s: number): BandForecast['densityLabel'] =>
+      s >= 76 ? 'Severe' : s >= 52 ? 'High' : s >= 28 ? 'Moderate' : 'Low';
+
+    const mapped: Record<string, SectorHourForecast[]> = {};
+    for (const [secId, hours] of Object.entries(data.sectorForecasts)) {
+      mapped[secId] = hours.map((entry) => {
+        const bands = {} as Record<AltitudeBandId, BandForecast>;
+        for (const bId of ['all', 'sfc_1500', '1500_3000', '3000_5000'] as const) {
+          const b = entry.bands[bId];
+          bands[bId] = {
+            ...b,
+            congestionScore: b.congestionScoreHigh,
+            projectedAircraft: b.projectedAircraftHigh,
+            densityLabel: densityForScore(b.congestionScoreHigh),
+          };
+        }
+        return { ...entry, bands };
+      });
+    }
+    return mapped;
+  }, [data, policyMode]);
+
+  const effectiveHourlyUkSummary = useMemo<Record<AltitudeBandId, HourlyUkSummary[]>>(() => {
+    if (!data) {
+      return { all: [], sfc_1500: [], '1500_3000': [], '3000_5000': [] };
+    }
+    if (policyMode === 'jsp453') return data.hourlyUkSummary;
+
+    const out = {} as Record<AltitudeBandId, HourlyUkSummary[]>;
+    for (const bId of ['all', 'sfc_1500', '1500_3000', '3000_5000'] as const) {
+      out[bId] = data.hourlyUkSummary[bId].map((hSum, h) => {
+        let scoreSum = 0;
+        let peakScore = -1;
+        let peakSectorName = hSum.peakSectorName;
+        for (const sector of data.sectors) {
+          const b = effectiveSectorForecasts[sector.id]?.[h]?.bands[bId];
+          if (!b) continue;
+          scoreSum += b.congestionScore;
+          if (b.congestionScore > peakScore) {
+            peakScore = b.congestionScore;
+            peakSectorName = `${sector.icaoOrCode} · ${sector.name}`;
+          }
+        }
+        return {
+          ...hSum,
+          totalProjectedAircraft: hSum.totalProjectedAircraftHigh,
+          meanCongestion: Math.round(scoreSum / Math.max(1, data.sectors.length)),
+          peakScore: peakScore >= 0 ? peakScore : hSum.peakScore,
+          peakSectorName,
+        };
+      });
+    }
+    return out;
+  }, [data, effectiveSectorForecasts, policyMode]);
+
   // Monitor selected sector & UK peak threshold escalations for cockpit audio alerts
   useEffect(() => {
     if (!data) return;
     const sector = data.sectors.find((s) => s.id === selectedSectorId) ?? data.sectors[0];
     if (!sector) return;
 
-    const sectorEntry = data.sectorForecasts[sector.id]?.[selectedHourUtc];
+    const sectorEntry = effectiveSectorForecasts[sector.id]?.[selectedHourUtc];
     const bandForecast = sectorEntry?.bands[altitudeBand];
-    const ukSummary = data.hourlyUkSummary[altitudeBand]?.[selectedHourUtc];
+    const ukSummary = effectiveHourlyUkSummary[altitudeBand]?.[selectedHourUtc];
     if (!bandForecast || !ukSummary) return;
 
     const nextSectorSev = severityForScore(bandForecast.congestionScore);
@@ -245,7 +309,7 @@ export default function App() {
         }
       }
     }
-  }, [altitudeBand, data, selectedHourUtc, selectedSectorId, soundAlertsEnabled, triggerSoundToast]);
+  }, [altitudeBand, data, effectiveHourlyUkSummary, effectiveSectorForecasts, selectedHourUtc, selectedSectorId, soundAlertsEnabled, triggerSoundToast]);
 
   const handleRetrain = useCallback(async (config?: TrainingConfig) => {
     setIsTraining(true);
@@ -425,6 +489,39 @@ export default function App() {
         </nav>
 
         <div className="shrink-0 flex items-center gap-2.5">
+          {/* Option 4: Expected (JSP 453) vs Worst-Case 95th% (Robust) Policy Toggle */}
+          <div
+            className="hidden md:inline-flex items-center p-0.5 rounded border border-slate-800 bg-[#111827] text-xs"
+            role="group"
+            aria-label="Forecast policy and confidence display mode"
+          >
+            <button
+              type="button"
+              onClick={() => setPolicyMode('jsp453')}
+              title="JSP 453 Baseline: Display nominal expected forecast (high precision)"
+              className={`px-2.5 py-1.5 rounded-sm font-medium transition-colors whitespace-nowrap ${
+                policyMode === 'jsp453'
+                  ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/60'
+                  : 'text-slate-400 hover:text-slate-200 border border-transparent'
+              }`}
+            >
+              Expected · JSP 453
+            </button>
+            <button
+              type="button"
+              onClick={() => setPolicyMode('robust')}
+              title="Robust Policy: Display 95th-percentile upper confidence bound for conservative route deconfliction"
+              className={`px-2.5 py-1.5 rounded-sm font-medium transition-colors inline-flex items-center gap-1 whitespace-nowrap ${
+                policyMode === 'robust'
+                  ? 'bg-amber-500/20 text-amber-200 border border-amber-500/60'
+                  : 'text-slate-400 hover:text-slate-200 border border-transparent'
+              }`}
+            >
+              <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
+              <span>Worst-Case 95th% · Robust</span>
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={handleToggleSoundAlerts}
@@ -537,7 +634,10 @@ export default function App() {
             <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
               <LeftBriefingPanel
                 sectors={data.sectors}
-                sectorForecasts={data.sectorForecasts}
+                sectorForecasts={effectiveSectorForecasts}
+                nominalSectorForecasts={data.sectorForecasts}
+                policyMode={policyMode}
+                onChangePolicyMode={setPolicyMode}
                 selectedSectorId={selectedSectorId}
                 onSelectSector={setSelectedSectorId}
                 selectedHourUtc={selectedHourUtc}
@@ -567,7 +667,7 @@ export default function App() {
                 <div className="flex-1 min-h-[360px] relative overflow-hidden bg-[#07090E]">
                   <UkMapStage
                     sectors={data.sectors}
-                    sectorForecasts={data.sectorForecasts}
+                    sectorForecasts={effectiveSectorForecasts}
                     selectedHourUtc={selectedHourUtc}
                     altitudeBand={altitudeBand}
                     showHeatmap={showHeatmap}
@@ -587,7 +687,7 @@ export default function App() {
                   isTargetWeekend={data.isTargetWeekend}
                   calendarStatus={data.calendarStatus}
                   activeEventCount={data.activeTargetDateEvents.length}
-                  hourlySummary={data.hourlyUkSummary[altitudeBand]}
+                  hourlySummary={effectiveHourlyUkSummary[altitudeBand]}
                   selectedHourUtc={selectedHourUtc}
                   onChangeHourUtc={(h) => {
                     setIsPlaying(false);
@@ -603,7 +703,7 @@ export default function App() {
           {activeTab === 'corridors' && (
             <CorridorBreakdownView
               sectors={data.sectors}
-              sectorForecasts={data.sectorForecasts}
+              sectorForecasts={effectiveSectorForecasts}
               selectedHourUtc={selectedHourUtc}
               onChangeHourUtc={setSelectedHourUtc}
               altitudeBand={altitudeBand}

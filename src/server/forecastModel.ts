@@ -1271,19 +1271,54 @@ export async function generateNextDayForecast(config?: Partial<TrainingConfig>, 
       );
 
       // Score using selected architecture (Hybrid Ensemble, GBDT, or Peak-Weighted Ridge)
-      const rawPred = predictWithArchitecture(
-        model.config.modelType,
-        model.weights,
-        model.gbdt,
-        model.ensembleGbdtShare,
-        fv
-      );
+      const rPred = dot(model.weights, fv);
+      const gPred = predictGbdt(model.gbdt, fv);
+      const rawPred =
+        model.config.modelType === 'ridge'
+          ? rPred
+          : model.config.modelType === 'gbdt'
+          ? gPred
+          : (1 - model.ensembleGbdtShare) * rPred + model.ensembleGbdtShare * gPred;
       const sectorMultiplier = 0.62 + 0.48 * sector.baseTrafficWeight + 0.16 * sector.tmaPinchFactor;
       const directEventDelta = activeEvents
         .filter((ev) => ev.sectorId === sector.id)
         .reduce((maxD, ev) => Math.max(maxD, ev.congestionDeltaPts * 0.55), 0);
       const weatherGate = w.precipMm >= 2.0 ? 0.35 : w.lowCloudPct >= 85 && w.cloudBaseFt < 1200 ? 0.5 : 1.0;
       const allScore = Math.round(clamp(rawPred * sectorMultiplier + directEventDelta * weatherGate, 1, 99));
+
+      // Compute dynamic per-sector-hour forecast confidence from ensemble agreement + marginal VFR sensitivity
+      const modelSpread = Math.abs(gPred - rPred) * sectorMultiplier;
+      const marginalCeiling = w.isDay && w.cloudBaseFt >= 1300 && w.cloudBaseFt <= 2400 && w.lowCloudPct >= 35;
+      const marginalGusts = w.isDay && w.gustKt >= 16 && w.gustKt <= 23;
+      const showeryPrecip = w.precipMm > 0.15 && w.precipMm < 1.8;
+      const fallbackPenalty = forecast.source === 'calibrated-fallback' ? 8 : 0;
+
+      const confidencePct = Math.round(
+        clamp(
+          92 -
+            modelSpread * 1.15 -
+            (marginalCeiling ? 11 : 0) -
+            (marginalGusts ? 7 : 0) -
+            (showeryPrecip ? 7 : 0) -
+            (activeEvents.length > 0 ? 5 : 0) -
+            fallbackPenalty,
+          52,
+          95
+        )
+      );
+      const confidenceLevel: 'High' | 'Moderate' | 'Low' =
+        confidencePct >= 80 ? 'High' : confidencePct >= 66 ? 'Moderate' : 'Low';
+      const confidenceReason = marginalCeiling
+        ? `Borderline ~${w.cloudBaseFt.toLocaleString()} ft cloud base could cap or release VFR departures`
+        : showeryPrecip
+        ? `Passing showers (${w.precipMm.toFixed(1)} mm/h) create local timing variance`
+        : marginalGusts
+        ? `Borderline ${Math.round(w.gustKt)} kt gusts affect light-GA circuit go/no-go`
+        : activeEvents.length > 0
+        ? `Active ${activeEvents[0].type} increases arrival wave spread`
+        : modelSpread >= 8
+        ? `Non-linear surge regime (GBDT vs. Ridge spread ±${Math.round(modelSpread)} pts)`
+        : `Stable weather regime; GBDT & Ridge agree within ±${Math.max(1, Math.round(modelSpread))} pts`;
 
       const airfieldFactor = sector.category === 'Airfield' ? 1.12 : 0.78;
       const sfcScore = Math.round(
@@ -1301,8 +1336,9 @@ export async function generateNextDayForecast(config?: Partial<TrainingConfig>, 
       );
 
       const nightDamping = w.isDay ? 1.0 : 0.3;
-      const q05 = model.residualQ05 * sectorMultiplier * nightDamping;
-      const q95 = model.residualQ95 * sectorMultiplier * nightDamping;
+      const dynamicBandScale = clamp(0.84 + (88 - confidencePct) * 0.016, 0.78, 1.42);
+      const q05 = model.residualQ05 * sectorMultiplier * nightDamping * dynamicBandScale;
+      const q95 = model.residualQ95 * sectorMultiplier * nightDamping * dynamicBandScale;
 
       const buildBandForecast = (score: number, scale: number, bandSensitivity: number): BandForecast => {
         const scoreLow = Math.round(clamp(score + q05 * bandSensitivity, 0, score));
@@ -1351,6 +1387,9 @@ export async function generateNextDayForecast(config?: Partial<TrainingConfig>, 
         weather: w,
         topDrivers: buildDrivers(w, sector, forecast.isWeekend, h, sectorCal, activeEvents),
         activeEvents,
+        confidencePct,
+        confidenceLevel,
+        confidenceReason,
         bands,
       });
     }

@@ -609,6 +609,8 @@ export interface CalendarDayStatus {
   schoolHolidayName: string | null;
 }
 
+export type ForecastPolicyMode = 'jsp453' | 'robust';
+
 export interface SectorHourForecast {
   sectorId: string;
   hourUtc: number;
@@ -616,6 +618,9 @@ export interface SectorHourForecast {
   weather: HourlyWeatherSnapshot;
   topDrivers: string[];
   activeEvents: AirspaceEventInfo[];
+  confidencePct?: number;
+  confidenceLevel?: 'High' | 'Moderate' | 'Low';
+  confidenceReason?: string;
   bands: Record<AltitudeBandId, BandForecast>;
 }
 
