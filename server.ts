@@ -8,7 +8,9 @@ import {
   generateSampleEmpiricalAdsbCsv,
   ingestAdsbDataset,
 } from './src/server/adsbIngestion.ts';
+import { generateAiBriefing } from './src/server/briefingService.ts';
 import { findHistoricalAnalogs, generateNextDayForecast, trainOrGetModel } from './src/server/forecastModel.ts';
+import { getUsageSummary, recordForecastRun } from './src/server/usageTracker.ts';
 import { getHistorical5YrWeather } from './src/server/weatherService.ts';
 import { buildProjectZipBuffer } from './src/server/zipExport.ts';
 
@@ -42,6 +44,7 @@ async function startServer() {
   app.get('/api/forecast', async (_req, res) => {
     try {
       const payload = await generateNextDayForecast();
+      recordForecastRun(false);
       res.json(payload);
     } catch (error) {
       console.error('Failed to generate forecast:', error);
@@ -49,6 +52,24 @@ async function startServer() {
         error: 'Failed to generate next-day UK congestion forecast.',
       });
     }
+  });
+
+  app.get('/api/briefing', async (req, res) => {
+    try {
+      const sectorId = typeof req.query.sectorId === 'string' ? req.query.sectorId : 'bov-cor';
+      const hourRaw = typeof req.query.hourUtc === 'string' ? Number(req.query.hourUtc) : 12;
+      const hourUtc = Number.isFinite(hourRaw) ? Math.max(0, Math.min(23, Math.round(hourRaw))) : 12;
+      const forecast = await generateNextDayForecast();
+      const briefing = await generateAiBriefing(forecast, sectorId, hourUtc);
+      res.json({ briefing, usage: getUsageSummary() });
+    } catch (error) {
+      console.error('Failed to generate AI briefing:', error);
+      res.status(500).json({ error: 'Failed to generate AI pre-flight briefing.' });
+    }
+  });
+
+  app.get('/api/usage', (_req, res) => {
+    res.json(getUsageSummary());
   });
 
   app.get('/api/analogs', async (req, res) => {
