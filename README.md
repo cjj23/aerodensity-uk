@@ -1,6 +1,8 @@
 # AeroDensity UK — Low-Altitude Traffic Forecast (`< 5,000 ft`)
 
-> **Quick Links:** [▶ Watch Official 1080p60 Launch Film](https://devstar6466-alt.github.io/aerodensity-uk/promo-video.html) · [⬇ Download YouTube MP4](./aerodensity-uk-youtube-promo.mp4) · [📄 Beginner Onboarding Pack (PDF)](https://devstar6466-alt.github.io/aerodensity-uk/ONBOARDING.pdf) · [📘 Onboarding Markdown](./ONBOARDING.md)
+> **Quick Links:** [▶ **Click to Play Official 1080p60 Launch Video**](https://devstar6466-alt.github.io/aerodensity-uk/promo-video.html?autoplay=1) · [🎬 Direct MP4 Stream](https://devstar6466-alt.github.io/aerodensity-uk/aerodensity-uk-youtube-promo.mp4) · [📄 Beginner Onboarding Pack (PDF)](https://devstar6466-alt.github.io/aerodensity-uk/ONBOARDING.pdf) · [📘 Onboarding Markdown](./ONBOARDING.md)
+
+[![▶ Click to Play AeroDensity UK Official 1080p60 Launch Film](./aerodensity-uk-youtube-thumbnail.jpg)](https://devstar6466-alt.github.io/aerodensity-uk/promo-video.html?autoplay=1)
 
 AeroDensity UK is a full-stack flight-planning and airspace situational-awareness web application that forecasts next-day aircraft congestion **below 5,000 ft AMSL** across 32 UK General Aviation (GA) airfields, gliding ridges, and controlled-airspace (TMA/CTA) chokepoints.
 

@@ -109,6 +109,27 @@
         0 30px 80px rgba(0, 0, 0, 0.85),
         0 0 60px rgba(34, 211, 238, 0.12);
     }
+    .unmute-pill {
+      position: absolute;
+      top: 18px;
+      right: 18px;
+      z-index: 10;
+      background: linear-gradient(135deg, #06b6d4, #22d3ee);
+      color: #031119;
+      border: 1px solid #a5f3fc;
+      border-radius: 999px;
+      padding: 10px 18px;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65);
+      display: none;
+    }
+    .unmute-pill.visible {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
     video {
       display: block;
       width: 100%;
@@ -197,7 +218,8 @@
     </div>
 
     <div class="theater">
-      <video id="player" controls playsinline preload="metadata" poster="./aerodensity-uk-youtube-thumbnail.jpg">
+      <button id="unmuteBtn" class="unmute-pill">🔊 Click for Full Stereo Sound</button>
+      <video id="player" controls autoplay playsinline preload="auto" poster="./aerodensity-uk-youtube-thumbnail.jpg">
         <source src="./aerodensity-uk-youtube-promo.mp4" type="video/mp4" />
         Your browser does not support HTML5 video.
       </video>
@@ -237,7 +259,33 @@ Explore the code &amp; run locally: https://github.com/devstar6466-alt/aerodensi
 
   <script>
     const player = document.getElementById('player');
+    const unmuteBtn = document.getElementById('unmuteBtn');
     const btns = Array.from(document.querySelectorAll('.chap-btn'));
+
+    // Smart autoplay: play immediately with audio if permitted, or start playing muted with 1-click unmute pill
+    (async () => {
+      try {
+        player.muted = false;
+        await player.play();
+      } catch {
+        try {
+          player.muted = true;
+          await player.play();
+          unmuteBtn.classList.add('visible');
+        } catch {
+          // Browser requires explicit click on native play button
+        }
+      }
+    })();
+
+    unmuteBtn.addEventListener('click', () => {
+      player.muted = false;
+      player.play();
+      unmuteBtn.classList.remove('visible');
+    });
+    player.addEventListener('volumechange', () => {
+      if (!player.muted && player.volume > 0) unmuteBtn.classList.remove('visible');
+    });
     btns.forEach((btn) => {
       btn.addEventListener('click', () => {
         player.currentTime = parseFloat(btn.dataset.time || '0');
