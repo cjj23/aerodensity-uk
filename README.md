@@ -1,5 +1,7 @@
 # AeroDensity UK — Low-Altitude Traffic Forecast (`< 5,000 ft`)
 
+> **Quick Links:** [▶ Watch 30s Intro Video](https://devstar6466-alt.github.io/aerodensity-uk/promo-video.html) · [📄 Beginner Onboarding Pack (PDF)](https://devstar6466-alt.github.io/aerodensity-uk/ONBOARDING.pdf) · [📘 Onboarding Markdown](./ONBOARDING.md)
+
 AeroDensity UK is a full-stack flight-planning and airspace situational-awareness web application that forecasts next-day aircraft congestion **below 5,000 ft AMSL** across 32 UK General Aviation (GA) airfields, gliding ridges, and controlled-airspace (TMA/CTA) chokepoints.
 
 It combines **real 2023–2026 every-day historical UK sub-5,000 ft ADS-B radar observations** (`48,750` regional-hour samples across `1,360` days from `2023-03-01` to `2026-12-08`), **5 years of UK meteorological reanalysis**, and **next-day hourly UK forecasts** (via Open-Meteo, with an offline calibrated UK meteorological fallback) inside a server-side **Peak-Weighted Ridge Regression** pipeline to project hour-by-hour (`00:00–23:00 UTC`) traffic density across four altitude bands.
