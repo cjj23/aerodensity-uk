@@ -142,36 +142,61 @@
     let muted = false;
     let lastTs = null;
 
-    // --- Web Audio API 80s Aviation Synth-Rock Anthem (122 BPM) ---
+    // --- Web Audio API 80s Aviation Anthem (Heroic Guitar/Synth + FM Bells + Delay) ---
     let audioCtx = null;
     let masterGain = null;
+    let fxBus = null;
     let mediaDest = null;
     let musicTimer = null;
     let stepIndex = 0;
 
-    // Heroic E-minor / C / D / Em 80s rock progression (16 eighth-notes per bar, 4-bar loop = 64 steps)
-    const BAR_ROOTS = [82.41, 65.41, 73.42, 82.41]; // E2, C2, D2, E2
-    // Soaring Top-Gun-style heroic lead melody (frequencies in Hz, null = sustain/rest)
+    // Triumphant D-major / Mixolydian 80s anthem progression (D - A - G - A)
+    const BAR_ROOTS = [73.42, 110.00, 98.00, 110.00]; // D2, A2, G2, A2
+    // Soaring original anthem melody (64 eighth-notes = 8 bars)
     const LEAD_MELODY = [
-      // Bar 1 (Em): E4 . B4 . A4 G4 A4 . B4 . . . G4 . A4 .
-      329.63, null, 493.88, null, 440.00, 392.00, 440.00, null, 493.88, null, null, null, 392.00, null, 440.00, null,
-      // Bar 2 (C): C5 . . . B4 . A4 . G4 . . . E4 . G4 .
-      523.25, null, null, null, 493.88, null, 440.00, null, 392.00, null, null, null, 329.63, null, 392.00, null,
-      // Bar 3 (D): A4 . . . G4 . F#4 . D4 . F#4 . A4 . B4 .
-      440.00, null, null, null, 392.00, null, 369.99, null, 293.66, null, 369.99, null, 440.00, null, 493.88, null,
-      // Bar 4 (Em): E5 . . . D5 . B4 . E5 . . . . . . .
-      659.25, null, null, null, 587.33, null, 493.88, null, 659.25, null, null, null, null, null, null, null,
+      // Bar 1 (D): D4 . A4 . . . G4 F#4 E4 . D4 . . . . .
+      293.66, null, 440.00, null, null, null, 392.00, 369.99, 329.63, null, 293.66, null, null, null, null, null,
+      // Bar 2 (A): E4 . A4 . . . B4 . A4 . . . . . . .
+      329.63, null, 440.00, null, null, null, 493.88, null, 440.00, null, null, null, null, null, null, null,
+      // Bar 3 (G): G4 . B4 . D5 . . . C#5 . B4 . A4 . G4 .
+      392.00, null, 493.88, null, 587.33, null, null, null, 554.37, null, 493.88, null, 440.00, null, 392.00, null,
+      // Bar 4 (A): A4 . . . E5 . . . D5 . . . . . . .
+      440.00, null, null, null, 659.25, null, null, null, 587.33, null, null, null, null, null, null, null,
     ];
+
+    function makeDistortionCurve(amount = 28) {
+      const n = 256;
+      const curve = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const x = (i * 2) / n - 1;
+        curve[i] = ((3 + amount) * x * 20 * (Math.PI / 180)) / (Math.PI + amount * Math.abs(x));
+      }
+      return curve;
+    }
 
     function ensureAudio() {
       if (!audioCtx) {
         const AudioContext = window.AudioContext || window.webkitAudioContext;
         audioCtx = new AudioContext();
         masterGain = audioCtx.createGain();
-        masterGain.gain.value = muted ? 0 : 0.45;
+        masterGain.gain.value = muted ? 0 : 0.48;
         mediaDest = audioCtx.createMediaStreamDestination();
         masterGain.connect(audioCtx.destination);
         masterGain.connect(mediaDest);
+
+        // 80s Anthem Echo/Delay Bus
+        const delay = audioCtx.createDelay(1.0);
+        delay.delayTime.value = 0.258; // dotted-8th style echo at 116 BPM
+        const fb = audioCtx.createGain();
+        fb.gain.value = 0.30;
+        const delayFilter = audioCtx.createBiquadFilter();
+        delayFilter.type = 'lowpass';
+        delayFilter.frequency.value = 2400;
+        delay.connect(delayFilter);
+        delayFilter.connect(fb);
+        fb.connect(delay);
+        delayFilter.connect(masterGain);
+        fxBus = delay;
       }
       if (audioCtx.state === 'suspended') {
         audioCtx.resume().then(() => {
@@ -186,31 +211,30 @@
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(145, time);
-      osc.frequency.exponentialRampToValueAtTime(42, time + 0.13);
+      osc.frequency.setValueAtTime(150, time);
+      osc.frequency.exponentialRampToValueAtTime(42, time + 0.14);
       gain.gain.setValueAtTime(0.95, time);
-      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.17);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.18);
       osc.connect(gain);
       gain.connect(masterGain);
       osc.start(time);
-      osc.stop(time + 0.18);
+      osc.stop(time + 0.19);
     }
 
     function playGatedSnare(time) {
-      // 80s gated-reverb snare: punchy body + bright noise burst
       const osc = audioCtx.createOscillator();
       const oscGain = audioCtx.createGain();
       osc.type = 'triangle';
-      osc.frequency.setValueAtTime(195, time);
-      osc.frequency.exponentialRampToValueAtTime(105, time + 0.12);
+      osc.frequency.setValueAtTime(200, time);
+      osc.frequency.exponentialRampToValueAtTime(105, time + 0.13);
       oscGain.gain.setValueAtTime(0.45, time);
-      oscGain.gain.exponentialRampToValueAtTime(0.001, time + 0.14);
+      oscGain.gain.exponentialRampToValueAtTime(0.001, time + 0.15);
       osc.connect(oscGain);
       oscGain.connect(masterGain);
       osc.start(time);
-      osc.stop(time + 0.15);
+      osc.stop(time + 0.16);
 
-      const dur = 0.22;
+      const dur = 0.26;
       const bufferSize = Math.floor(audioCtx.sampleRate * dur);
       const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
       const data = buffer.getChannelData(0);
@@ -220,18 +244,34 @@
 
       const filter = audioCtx.createBiquadFilter();
       filter.type = 'bandpass';
-      filter.frequency.value = 2600;
-      filter.Q.value = 0.7;
+      filter.frequency.value = 2400;
+      filter.Q.value = 0.65;
 
       const gain = audioCtx.createGain();
-      gain.gain.setValueAtTime(0.42, time);
-      gain.gain.setValueAtTime(0.32, time + 0.11); // gated hold
+      gain.gain.setValueAtTime(0.44, time);
+      gain.gain.setValueAtTime(0.34, time + 0.14);
       gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
 
       src.connect(filter);
       filter.connect(gain);
       gain.connect(masterGain);
+      if (fxBus) gain.connect(fxBus);
       src.start(time);
+    }
+
+    function playTom(time, pitch = 140) {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(pitch, time);
+      osc.frequency.exponentialRampToValueAtTime(pitch * 0.48, time + 0.22);
+      gain.gain.setValueAtTime(0.55, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.24);
+      osc.connect(gain);
+      gain.connect(masterGain);
+      if (fxBus) gain.connect(fxBus);
+      osc.start(time);
+      osc.stop(time + 0.25);
     }
 
     function playHat(time, accent = false) {
@@ -244,10 +284,10 @@
 
       const filter = audioCtx.createBiquadFilter();
       filter.type = 'highpass';
-      filter.frequency.value = 7200;
+      filter.frequency.value = 7500;
 
       const gain = audioCtx.createGain();
-      gain.gain.setValueAtTime(accent ? 0.18 : 0.09, time);
+      gain.gain.setValueAtTime(accent ? 0.16 : 0.08, time);
       gain.gain.exponentialRampToValueAtTime(0.001, time + 0.045);
 
       src.connect(filter);
@@ -256,8 +296,36 @@
       src.start(time);
     }
 
+    function playFmBell(time, freq) {
+      // Classic 80s DX7-style shimmering bell chime
+      const carrier = audioCtx.createOscillator();
+      const mod = audioCtx.createOscillator();
+      const modGain = audioCtx.createGain();
+      const gain = audioCtx.createGain();
+
+      carrier.type = 'sine';
+      carrier.frequency.setValueAtTime(freq, time);
+      mod.type = 'sine';
+      mod.frequency.setValueAtTime(freq * 3.5, time);
+      modGain.gain.setValueAtTime(freq * 1.8, time);
+      modGain.gain.exponentialRampToValueAtTime(1, time + 0.6);
+
+      gain.gain.setValueAtTime(0.001, time);
+      gain.gain.linearRampToValueAtTime(0.14, time + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + 1.4);
+
+      mod.connect(modGain);
+      modGain.connect(carrier.frequency);
+      carrier.connect(gain);
+      gain.connect(masterGain);
+      if (fxBus) gain.connect(fxBus);
+      carrier.start(time);
+      mod.start(time);
+      carrier.stop(time + 1.45);
+      mod.stop(time + 1.45);
+    }
+
     function playPowerChordPad(time, rootFreq, dur) {
-      // Root + Fifth + Octave detuned 80s synth brass pad
       [rootFreq * 2, rootFreq * 3, rootFreq * 4].forEach((f) => {
         const osc = audioCtx.createOscillator();
         const filter = audioCtx.createBiquadFilter();
@@ -265,9 +333,9 @@
         osc.type = 'sawtooth';
         osc.frequency.setValueAtTime(f, time);
         filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(1400, time);
+        filter.frequency.setValueAtTime(1250, time);
         gain.gain.setValueAtTime(0.001, time);
-        gain.gain.linearRampToValueAtTime(0.065, time + 0.06);
+        gain.gain.linearRampToValueAtTime(0.06, time + 0.12);
         gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
         osc.connect(filter);
         filter.connect(gain);
@@ -277,27 +345,46 @@
       });
     }
 
-    function playHeroicLead(time, freq, dur) {
-      // Dual-detuned sawtooth lead for that 80s guitar/synth anthem sustain
-      [-6, 6].forEach((cents) => {
+    function playAnthemGuitarLead(time, freq, dur) {
+      // Singing 80s electric guitar / synth lead with overdrive, vibrato & echo
+      const shaper = audioCtx.createWaveShaper();
+      shaper.curve = makeDistortionCurve(24);
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(3200, time);
+      filter.frequency.exponentialRampToValueAtTime(1600, time + dur);
+
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(0.001, time);
+      gain.gain.linearRampToValueAtTime(0.15, time + 0.035);
+      gain.gain.setValueAtTime(0.13, time + dur * 0.65);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
+
+      // Vibrato LFO
+      const lfo = audioCtx.createOscillator();
+      const lfoGain = audioCtx.createGain();
+      lfo.frequency.value = 5.4;
+      lfoGain.gain.value = 5.5;
+      lfo.connect(lfoGain);
+
+      [-7, 7].forEach((cents) => {
         const osc = audioCtx.createOscillator();
-        const filter = audioCtx.createBiquadFilter();
-        const gain = audioCtx.createGain();
         osc.type = 'sawtooth';
         osc.frequency.setValueAtTime(freq, time);
         osc.detune.setValueAtTime(cents, time);
-        filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(3400, time);
-        filter.frequency.exponentialRampToValueAtTime(1500, time + dur);
-        gain.gain.setValueAtTime(0.001, time);
-        gain.gain.linearRampToValueAtTime(0.11, time + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
-        osc.connect(filter);
-        filter.connect(gain);
-        gain.connect(masterGain);
+        lfoGain.connect(osc.detune);
+        osc.connect(shaper);
         osc.start(time);
         osc.stop(time + dur + 0.02);
       });
+
+      shaper.connect(filter);
+      filter.connect(gain);
+      gain.connect(masterGain);
+      if (fxBus) gain.connect(fxBus);
+
+      lfo.start(time);
+      lfo.stop(time + dur + 0.02);
     }
 
     function playChugBass(time, freq, dur) {
@@ -307,9 +394,9 @@
       osc.type = 'sawtooth';
       osc.frequency.setValueAtTime(freq, time);
       filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(750, time);
-      filter.frequency.exponentialRampToValueAtTime(220, time + dur);
-      gain.gain.setValueAtTime(0.24, time);
+      filter.frequency.setValueAtTime(680, time);
+      filter.frequency.exponentialRampToValueAtTime(200, time + dur);
+      gain.gain.setValueAtTime(0.26, time);
       gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
       osc.connect(filter);
       filter.connect(gain);
@@ -320,7 +407,7 @@
 
     function startMusicLoop() {
       if (musicTimer) return;
-      const stepMs = (60 / 122 / 2) * 1000; // driving 8th-note pulse at 122 BPM
+      const stepMs = (60 / 116 / 2) * 1000; // heroic 116 BPM 8th-note pulse
       musicTimer = setInterval(() => {
         if (!playing || !audioCtx || audioCtx.state !== 'running') return;
         const now = audioCtx.currentTime;
@@ -328,31 +415,32 @@
         const phraseStep = stepIndex % 64;
         const barIdx = Math.floor(phraseStep / 16);
         const root = BAR_ROOTS[barIdx];
+        const eighthInBar = stepIndex % 8;
 
-        // Kick on 1 & 3 (steps 0, 4, 8, 12) + syncopated push on 10
-        if (barStep === 0 || barStep === 4 || barStep === 8 || barStep === 10 || barStep === 12) {
+        // Driving kick on 1 & 3 + syncopated rock push
+        if (eighthInBar === 0 || eighthInBar === 4 || (barStep === 10)) {
           playKick(now);
         }
-        // Big 80s gated snare on 2 & 4 (steps 4? no, in 8th notes: 0=beat1, 2=beat2, 4=beat3, 6=beat4 -> wait: 16 steps = 2 bars or 1 bar of 16ths; at 8th-note stepMs, 8 steps = 1 bar!)
-        // Let's align: 8 eighth-notes per bar -> beat 1=0, beat 2=2, beat 3=4, beat 4=6
-        const eighthInBar = stepIndex % 8;
+        // Big 80s gated snare on 2 & 4
         if (eighthInBar === 2 || eighthInBar === 6) {
           playGatedSnare(now);
         }
+        // Tom fill at end of 4-bar phrase
+        if (phraseStep === 60) playTom(now, 175);
+        if (phraseStep === 62) playTom(now, 130);
+        if (phraseStep === 63) playTom(now, 95);
+
         playHat(now, eighthInBar % 2 === 1);
+        playChugBass(now, root, 0.22);
 
-        // Chugging 8th-note rock bassline
-        playChugBass(now, root, 0.21);
-
-        // Power-chord synth pad at start of each 16-step bar
         if (barStep === 0) {
-          playPowerChordPad(now, root, 1.85);
+          playPowerChordPad(now, root, 2.0);
+          playFmBell(now, root * 8);
         }
 
-        // Soaring Top-Gun-style heroic lead melody
         const leadNote = LEAD_MELODY[phraseStep];
         if (leadNote) {
-          playHeroicLead(now, leadNote, 0.44);
+          playAnthemGuitarLead(now, leadNote, 0.68);
         }
 
         stepIndex += 1;
