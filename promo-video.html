@@ -691,71 +691,128 @@
       ctx.restore();
     }
 
+    function drawCinematicOverlay(t) {
+      // Filmic radial vignette
+      const vig = ctx.createRadialGradient(960, 540, 420, 960, 540, 1180);
+      vig.addColorStop(0, 'rgba(0,0,0,0)');
+      vig.addColorStop(1, 'rgba(0,0,0,0.58)');
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, 1920, 1080);
+
+      // 2.39:1 Anamorphic letterbox bars
+      ctx.fillStyle = '#030407';
+      ctx.fillRect(0, 0, 1920, 62);
+      ctx.fillRect(0, 1018, 1920, 62);
+
+      // Subtle progress hairline along bottom letterbox edge
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.22)';
+      ctx.fillRect(0, 1016, 1920, 2);
+      ctx.fillStyle = '#22d3ee';
+      ctx.fillRect(0, 1016, 1920 * clamp(t / DURATION), 2);
+
+      // Smooth fade-in (0-0.8s), 15s transition flash/dip, and fade-to-black (44.0-45.0s)
+      let blackAlpha = 0;
+      if (t < 0.8) blackAlpha = 1 - easeOut(t / 0.8);
+      else if (t >= 14.5 && t < 15.5) blackAlpha = Math.sin(clamp((t - 14.5) / 1.0) * Math.PI) * 0.85;
+      else if (t > 44.0) blackAlpha = clamp((t - 44.0) / 1.0);
+
+      if (blackAlpha > 0.01) {
+        ctx.fillStyle = `rgba(3, 4, 7, ${blackAlpha.toFixed(3)})`;
+        ctx.fillRect(0, 0, 1920, 1080);
+      }
+    }
+
     function renderEncounterClip(t) {
-      // Dramatic UK twilight sky
+      ctx.save();
+      // Chase-plane camera drift + slow cinematic zoom-in
+      const camZoom = 1.0 + 0.06 * (t / 15);
+      const camX = Math.sin(t * 0.9) * 6;
+      const camY = Math.cos(t * 1.1) * 4;
+      ctx.translate(960 + camX, 540 + camY);
+      ctx.scale(camZoom, camZoom);
+      ctx.translate(-960, -540);
+
+      // Dramatic golden-hour into twilight UK sky
       const sky = ctx.createLinearGradient(0, 0, 0, 1080);
-      sky.addColorStop(0, '#040814');
-      sky.addColorStop(0.55, '#0b1d33');
-      sky.addColorStop(0.85, '#172a45');
-      sky.addColorStop(1, '#09111e');
+      sky.addColorStop(0, '#030712');
+      sky.addColorStop(0.42, '#0c1e3a');
+      sky.addColorStop(0.72, '#1e3a5f');
+      sky.addColorStop(0.88, '#9a3412');
+      sky.addColorStop(1, '#1c1917');
       ctx.fillStyle = sky;
       ctx.fillRect(0, 0, 1920, 1080);
 
-      // Rolling UK terrain / hills silhouette at bottom
-      ctx.fillStyle = '#05080f';
+      // Low sun glow + subtle anamorphic horizontal lens flare
+      const sunX = 1480 - t * 12;
+      const sunY = 740;
+      const sunGlow = ctx.createRadialGradient(sunX, sunY, 10, sunX, sunY, 460);
+      sunGlow.addColorStop(0, 'rgba(254, 240, 138, 0.55)');
+      sunGlow.addColorStop(0.22, 'rgba(249, 115, 22, 0.28)');
+      sunGlow.addColorStop(1, 'rgba(249, 115, 22, 0)');
+      ctx.fillStyle = sunGlow;
+      ctx.fillRect(0, 0, 1920, 1080);
+
+      // Anamorphic cyan/amber streak
+      const streak = ctx.createLinearGradient(sunX - 550, sunY, sunX + 550, sunY);
+      streak.addColorStop(0, 'rgba(56, 189, 248, 0)');
+      streak.addColorStop(0.5, 'rgba(186, 230, 253, 0.22)');
+      streak.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = streak;
+      ctx.fillRect(sunX - 550, sunY - 3, 1100, 6);
+
+      // 3-layer parallax cloud banks
+      for (let i = 0; i < 9; i++) {
+        const speed = 35 + (i % 3) * 28;
+        const cx = 2150 - ((t * speed + i * 310) % 2550);
+        const cy = 180 + (i % 5) * 125;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(226, 232, 240, 0.06)' : 'rgba(251, 146, 60, 0.05)';
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, 260 + (i % 3) * 70, 32 + (i % 2) * 14, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Rolling UK hills silhouette at bottom
+      ctx.fillStyle = '#04060b';
       ctx.beginPath();
       ctx.moveTo(0, 1080);
-      for (let x = 0; x <= 1920; x += 60) {
-        const h = 920 + Math.sin((x + t * 90) * 0.004) * 35 + Math.cos((x + t * 50) * 0.011) * 18;
+      for (let x = 0; x <= 1920; x += 50) {
+        const h = 845 + Math.sin((x + t * 95) * 0.004) * 38 + Math.cos((x + t * 55) * 0.011) * 18;
         ctx.lineTo(x, h);
       }
       ctx.lineTo(1920, 1080);
       ctx.closePath();
       ctx.fill();
 
-      // Drifting clouds
-      for (let i = 0; i < 6; i++) {
-        const cx = ((2100 - ((t * (55 + i * 14) + i * 380) % 2400)));
-        const cy = 210 + i * 115;
-        ctx.fillStyle = 'rgba(148, 163, 184, 0.07)';
-        ctx.beginPath();
-        ctx.ellipse(cx, cy, 220, 34, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Private GA aircraft cruising left -> right in foreground-left
-      const gaX = 340 + t * 38;
-      const gaY = 610 + Math.sin(t * 1.4) * 14;
-      drawPrivateAircraft(gaX, gaY, 1.45, t);
+      // Private GA aircraft cruising left -> right
+      const gaX = 330 + t * 40;
+      const gaY = 585 + Math.sin(t * 1.3) * 12;
+      drawPrivateAircraft(gaX, gaY, 1.5, t);
 
       // RAF Typhoon jet sweeping through upper-right in visual sight, banking
-      const rafX = 1780 - t * 92;
-      const rafY = 340 + Math.sin(t * 0.8) * 35;
+      const rafX = 1790 - t * 94;
+      const rafY = 335 + Math.sin(t * 0.85) * 32;
       const rafAngle = Math.PI - 0.14 + Math.sin(t * 0.7) * 0.06;
 
-      // Contrail behind RAF jet
-      ctx.strokeStyle = 'rgba(226, 232, 240, 0.22)';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(rafX + 110, rafY - 12);
-      ctx.lineTo(1920, rafY - 36);
-      ctx.stroke();
+      // Twin wingtip vortex contrails behind RAF jet
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.25)';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.moveTo(rafX + 115, rafY - 18); ctx.lineTo(1960, rafY - 48); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(rafX + 115, rafY + 14); ctx.lineTo(1960, rafY - 10); ctx.stroke();
 
-      drawRafJet(rafX, rafY, 1.55, rafAngle, t);
+      drawRafJet(rafX, rafY, 1.6, rafAngle, t);
 
-      // HUD proximity line & rings between RAF jet and Private GA aircraft
+      // HUD proximity line & brackets
       const distNm = Math.max(0.6, (2.4 - Math.abs(t - 7.5) * 0.18)).toFixed(1);
       ctx.save();
       ctx.setLineDash([8, 8]);
-      ctx.strokeStyle = 'rgba(245, 158, 11, 0.55)';
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.6)';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(gaX + 40, gaY - 10);
-      ctx.lineTo(rafX - 40, rafY + 10);
+      ctx.moveTo(gaX + 45, gaY - 10);
+      ctx.lineTo(rafX - 45, rafY + 10);
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Target brackets
       [
         { x: gaX, y: gaY, label: 'G-AERO · PRIVATE GA · 2,400 FT', color: '#22d3ee' },
         { x: rafX, y: rafY, label: 'RAF FAST JET · LFA TRANSIT · 2,800 FT', color: '#f97316' },
@@ -770,30 +827,34 @@
 
       const midX = (gaX + rafX) / 2;
       const midY = (gaY + rafY) / 2;
-      drawPill(midX - 155, midY - 22, `VISUAL PROXIMITY: ${distNm} NM`, '#f59e0b', 'rgba(15, 23, 42, 0.9)', '#fbbf24');
+      drawPill(midX - 155, midY - 22, `VISUAL PROXIMITY: ${distNm} NM`, '#f59e0b', 'rgba(15, 23, 42, 0.92)', '#fbbf24');
+      ctx.restore();
       ctx.restore();
 
-      // Cinematic narrative captions
-      drawHudChrome(t);
+      // Trailer-style centered captions above lower letterbox
       ctx.save();
-      ctx.fillStyle = 'rgba(7, 9, 14, 0.78)';
-      ctx.fillRect(0, 865, 1920, 207);
-
+      ctx.textAlign = 'center';
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
+      ctx.shadowBlur = 18;
+      ctx.fillStyle = '#22d3ee';
+      ctx.font = '700 18px ui-monospace, monospace';
       if (t < 5) {
-        drawPill(90, 895, 'UK LOW-LEVEL AIRSPACE  ·  < 5,000 FT AMSL');
+        ctx.fillText('UK LOW-LEVEL AIRSPACE  ·  BELOW 5,000 FT AMSL', 960, 888);
         ctx.fillStyle = '#ffffff';
-        ctx.font = '800 42px system-ui, sans-serif';
-        ctx.fillText('RAF fast jets and 10,000+ GA pilots share the same Class G sky.', 90, 995);
+        ctx.font = '800 40px system-ui, sans-serif';
+        ctx.fillText('RAF fast jets and 10,000+ GA pilots share the same sky.', 960, 945);
       } else if (t < 10) {
-        drawPill(90, 895, 'THE DECONFLICTION CHALLENGE', '#f97316', 'rgba(249,115,22,0.15)', '#fb923c');
+        ctx.fillStyle = '#fb923c';
+        ctx.fillText('THE DECONFLICTION CHALLENGE', 960, 888);
         ctx.fillStyle = '#ffffff';
-        ctx.font = '800 42px system-ui, sans-serif';
-        ctx.fillText('See-and-avoid gets harder when fair-weather chokepoints surge.', 90, 995);
+        ctx.font = '800 40px system-ui, sans-serif';
+        ctx.fillText('See-and-avoid gets harder when fair-weather chokepoints surge.', 960, 945);
       } else {
-        drawPill(90, 895, 'INTRODUCING AERODENSITY UK', '#10b981', 'rgba(16,185,129,0.15)', '#34d399');
+        ctx.fillStyle = '#34d399';
+        ctx.fillText('INTRODUCING AERODENSITY UK', 960, 888);
         ctx.fillStyle = '#ffffff';
-        ctx.font = '800 42px system-ui, sans-serif';
-        ctx.fillText('What if you could forecast tomorrow’s congestion before launch?', 90, 995);
+        ctx.font = '800 40px system-ui, sans-serif';
+        ctx.fillText('See tomorrow’s congestion before you take off.', 960, 945);
       }
       ctx.restore();
     }
@@ -802,10 +863,11 @@
       // 0 - 15s: RAF plane in sight of private aircraft
       if (t < 15) {
         renderEncounterClip(t);
+        drawCinematicOverlay(t);
         return;
       }
 
-      // 15 - 45s: 30s AeroDensity UK app showcase
+      // 15 - 45s: 30s AeroDensity UK app showcase with subtle Ken Burns zoom
       const appT = t - 15;
       drawBackground(t);
       drawHudChrome(t);
@@ -958,6 +1020,7 @@
         ctx.fillText('Situational awareness & research only · Open Source', 960, 695);
         ctx.restore();
       }
+      drawCinematicOverlay(t);
     }
 
     function updateUi() {

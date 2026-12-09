@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>AeroDensity UK — Official Jingle</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at 75% 25%, #0d2b40 0%, #07090e 65%, #04060a 100%);
+      color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .card {
+      width: 100%;
+      max-width: 680px;
+      background: rgba(11, 15, 23, 0.92);
+      border: 1px solid rgba(34, 211, 238, 0.3);
+      border-top: 4px solid #22d3ee;
+      border-radius: 14px;
+      padding: 32px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+    .eyebrow {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #22d3ee;
+      margin-bottom: 8px;
+    }
+    h1 {
+      margin: 0 0 10px 0;
+      font-size: 28px;
+      font-weight: 800;
+    }
+    .catchphrase {
+      font-size: 22px;
+      font-weight: 700;
+      color: #e2e8f0;
+      background: rgba(34, 211, 238, 0.08);
+      border: 1px solid rgba(34, 211, 238, 0.25);
+      border-radius: 8px;
+      padding: 16px 20px;
+      margin: 18px 0 22px 0;
+      text-align: center;
+    }
+    .catchphrase span { color: #22d3ee; }
+    .bars {
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 6px;
+      height: 54px;
+      margin-bottom: 22px;
+    }
+    .bar {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #22d3ee, #0284c7);
+      transition: height 0.08s ease;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: center;
+    }
+    button {
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #f8fafc;
+      border-radius: 8px;
+      padding: 11px 20px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:hover { background: #334155; }
+    button.primary {
+      background: #06b6d4;
+      color: #041016;
+      border-color: #22d3ee;
+    }
+    button.primary:hover { background: #22d3ee; }
+    .opts {
+      display: flex;
+      justify-content: center;
+      margin-top: 16px;
+      font-size: 13px;
+      color: #94a3b8;
+    }
+    label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="eyebrow">AeroDensity UK · 6-Second Broadcast Jingle</div>
+    <h1>Official Pitch Jingle</h1>
+    <div class="catchphrase">
+      “Fly safe. Fly efficiently. <span>Fly AeroDensity UK</span> — and have a Merry Christmas!”
+    </div>
+
+    <div class="bars" id="bars"></div>
+
+    <div class="actions">
+      <button id="playBtn" class="primary">▶ Play Jingle</button>
+      <button id="wavBtn">⬇ Download .wav (Music)</button>
+    </div>
+
+    <div class="opts">
+      <label>
+        <input type="checkbox" id="voiceToggle" checked />
+        Include spoken catchphrase voiceover (Web Speech)
+      </label>
+    </div>
+  </div>
+
+  <script>
+    const barsEl = document.getElementById('bars');
+    const playBtn = document.getElementById('playBtn');
+    const wavBtn = document.getElementById('wavBtn');
+    const voiceToggle = document.getElementById('voiceToggle');
+
+    const BAR_COUNT = 24;
+    const barEls = Array.from({ length: BAR_COUNT }, () => {
+      const d = document.createElement('div');
+      d.className = 'bar';
+      barsEl.appendChild(d);
+      return d;
+    });
+
+    let animTimer = null;
+    function animateBars(active) {
+      if (animTimer) { clearInterval(animTimer); animTimer = null; }
+      if (!active) {
+        barEls.forEach((b) => (b.style.height = '10px'));
+        return;
+      }
+      animTimer = setInterval(() => {
+        barEls.forEach((b, i) => {
+          const h = 10 + Math.round(Math.random() * 40 * (1 - Math.abs(i - BAR_COUNT / 2) / BAR_COUNT));
+          b.style.height = `${h}px`;
+        });
+      }, 75);
+    }
+
+    // 6-second upbeat D-major broadcast jingle (works on both AudioContext & OfflineAudioContext)
+    function scheduleJingle(ctx, dest) {
+      const t0 = ctx.currentTime + 0.05;
+
+      const synthNote = (freq, start, dur, type = 'sawtooth', vol = 0.14, cutoff = 2800) => {
+        const osc = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, t0 + start);
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(cutoff, t0 + start);
+        gain.gain.setValueAtTime(0.001, t0 + start);
+        gain.gain.linearRampToValueAtTime(vol, t0 + start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, t0 + start + dur);
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(dest);
+        osc.start(t0 + start);
+        osc.stop(t0 + start + dur + 0.02);
+      };
+
+      const kick = (start) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(145, t0 + start);
+        osc.frequency.exponentialRampToValueAtTime(42, t0 + start + 0.14);
+        g.gain.setValueAtTime(0.55, t0 + start);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + start + 0.18);
+        osc.connect(g);
+        g.connect(dest);
+        osc.start(t0 + start);
+        osc.stop(t0 + start + 0.19);
+      };
+
+      // Upbeat 4-bar jingle rhythm (128 BPM -> 0.468s per beat)
+      const beat = 0.46875;
+      for (let i = 0; i < 10; i++) kick(i * beat);
+
+      // Rising synth-brass fanfare + chord hits: D -> A -> G -> A -> D!
+      const chords = [
+        { t: 0, notes: [146.83, 293.66, 369.99, 440.00], d: 1.3 },
+        { t: 1.4, notes: [110.00, 220.00, 329.63, 440.00], d: 1.3 },
+        { t: 2.8, notes: [196.00, 293.66, 392.00, 493.88], d: 0.9 },
+        { t: 3.75, notes: [110.00, 220.00, 329.63, 554.37], d: 0.65 },
+        { t: 4.45, notes: [146.83, 293.66, 440.00, 587.33, 739.99], d: 1.75 },
+      ];
+      chords.forEach((c) => {
+        c.notes.forEach((f, idx) => synthNote(f, c.t, c.d, idx === 0 ? 'triangle' : 'sawtooth', 0.11, 3200));
+      });
+
+      // Catchphrase rhythmic chime motif ("Fly safe! Fly efficiently! Fly AeroDensity UK!")
+      const motif = [
+        { f: 587.33, s: 0.10, d: 0.30 },
+        { f: 739.99, s: 0.45, d: 0.40 },
+        { f: 659.25, s: 1.45, d: 0.25 },
+        { f: 739.99, s: 1.75, d: 0.25 },
+        { f: 880.00, s: 2.05, d: 0.55 },
+        { f: 987.77, s: 2.85, d: 0.30 },
+        { f: 880.00, s: 3.25, d: 0.30 },
+        { f: 1174.66, s: 4.45, d: 1.50 },
+      ];
+      motif.forEach((m) => synthNote(m.f, m.s, m.d, 'triangle', 0.18, 4800));
+      // Festive Christmas bell shimmer at the sign-off ("Have a Merry Christmas!")
+      [1174.66, 1479.98, 1760.00, 2349.32].forEach((f, idx) => {
+        synthNote(f, 5.15 + idx * 0.14, 1.3, 'sine', 0.14, 6000);
+      });
+    }
+
+    playBtn.addEventListener('click', () => {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AudioContext();
+      const master = ctx.createGain();
+      master.gain.value = 0.7;
+      master.connect(ctx.destination);
+
+      scheduleJingle(ctx, master);
+      animateBars(true);
+
+      if (voiceToggle.checked && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const utt = new SpeechSynthesisUtterance(
+          'Fly safe! Fly efficiently! Fly AeroDensity UK! And have a Merry Christmas!'
+        );
+        utt.rate = 1.05;
+        utt.pitch = 1.08;
+        window.speechSynthesis.speak(utt);
+      }
+
+      setTimeout(() => animateBars(false), 7200);
+    });
+
+    function audioBufferToWav(buffer) {
+      const numOfChan = buffer.numberOfChannels;
+      const length = buffer.length * numOfChan * 2 + 44;
+      const out = new ArrayBuffer(length);
+      const view = new DataView(out);
+      const writeStr = (off, str) => {
+        for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
+      };
+      let offset = 0;
+      writeStr(0, 'RIFF'); view.setUint32(4, length - 8, true); writeStr(8, 'WAVE');
+      writeStr(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+      view.setUint16(22, numOfChan, true); view.setUint32(24, buffer.sampleRate, true);
+      view.setUint32(28, buffer.sampleRate * 2 * numOfChan, true);
+      view.setUint16(32, numOfChan * 2, true); view.setUint16(34, 16, true);
+      writeStr(36, 'data'); view.setUint32(40, length - 44, true);
+      offset = 44;
+      const chData = buffer.getChannelData(0);
+      for (let i = 0; i < chData.length; i++) {
+        const s = Math.max(-1, Math.min(1, chData[i]));
+        view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+        offset += 2;
+      }
+      return new Blob([out], { type: 'audio/wav' });
+    }
+
+    wavBtn.addEventListener('click', async () => {
+      const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      const offline = new OfflineCtx(1, 44100 * 7.2, 44100);
+      const master = offline.createGain();
+      master.gain.value = 0.75;
+      master.connect(offline.destination);
+      scheduleJingle(offline, master);
+      const rendered = await offline.startRendering();
+      const wavBlob = audioBufferToWav(rendered);
+      const url = URL.createObjectURL(wavBlob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'aerodensity-uk-jingle.wav';
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+  </script>
+</body>
+</html>
