@@ -142,22 +142,33 @@
     let muted = false;
     let lastTs = null;
 
-    // --- Web Audio API Exciting Synth Soundtrack (128 BPM) ---
+    // --- Web Audio API 80s Aviation Synth-Rock Anthem (122 BPM) ---
     let audioCtx = null;
     let masterGain = null;
     let mediaDest = null;
     let musicTimer = null;
     let stepIndex = 0;
 
-    const BASS_NOTES = [73.42, 73.42, 87.31, 73.42, 65.41, 65.41, 98.00, 82.41]; // D2, F2, C2, G2, E2
-    const ARP_NOTES = [293.66, 349.23, 440.00, 587.33, 523.25, 440.00, 349.23, 392.00]; // D minor pentatonic/driving
+    // Heroic E-minor / C / D / Em 80s rock progression (16 eighth-notes per bar, 4-bar loop = 64 steps)
+    const BAR_ROOTS = [82.41, 65.41, 73.42, 82.41]; // E2, C2, D2, E2
+    // Soaring Top-Gun-style heroic lead melody (frequencies in Hz, null = sustain/rest)
+    const LEAD_MELODY = [
+      // Bar 1 (Em): E4 . B4 . A4 G4 A4 . B4 . . . G4 . A4 .
+      329.63, null, 493.88, null, 440.00, 392.00, 440.00, null, 493.88, null, null, null, 392.00, null, 440.00, null,
+      // Bar 2 (C): C5 . . . B4 . A4 . G4 . . . E4 . G4 .
+      523.25, null, null, null, 493.88, null, 440.00, null, 392.00, null, null, null, 329.63, null, 392.00, null,
+      // Bar 3 (D): A4 . . . G4 . F#4 . D4 . F#4 . A4 . B4 .
+      440.00, null, null, null, 392.00, null, 369.99, null, 293.66, null, 369.99, null, 440.00, null, 493.88, null,
+      // Bar 4 (Em): E5 . . . D5 . B4 . E5 . . . . . . .
+      659.25, null, null, null, 587.33, null, 493.88, null, 659.25, null, null, null, null, null, null, null,
+    ];
 
     function ensureAudio() {
       if (!audioCtx) {
         const AudioContext = window.AudioContext || window.webkitAudioContext;
         audioCtx = new AudioContext();
         masterGain = audioCtx.createGain();
-        masterGain.gain.value = muted ? 0 : 0.42;
+        masterGain.gain.value = muted ? 0 : 0.45;
         mediaDest = audioCtx.createMediaStreamDestination();
         masterGain.connect(audioCtx.destination);
         masterGain.connect(mediaDest);
@@ -175,18 +186,56 @@
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(135, time);
-      osc.frequency.exponentialRampToValueAtTime(38, time + 0.14);
-      gain.gain.setValueAtTime(0.9, time);
-      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.18);
+      osc.frequency.setValueAtTime(145, time);
+      osc.frequency.exponentialRampToValueAtTime(42, time + 0.13);
+      gain.gain.setValueAtTime(0.95, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.17);
       osc.connect(gain);
       gain.connect(masterGain);
       osc.start(time);
-      osc.stop(time + 0.19);
+      osc.stop(time + 0.18);
+    }
+
+    function playGatedSnare(time) {
+      // 80s gated-reverb snare: punchy body + bright noise burst
+      const osc = audioCtx.createOscillator();
+      const oscGain = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(195, time);
+      osc.frequency.exponentialRampToValueAtTime(105, time + 0.12);
+      oscGain.gain.setValueAtTime(0.45, time);
+      oscGain.gain.exponentialRampToValueAtTime(0.001, time + 0.14);
+      osc.connect(oscGain);
+      oscGain.connect(masterGain);
+      osc.start(time);
+      osc.stop(time + 0.15);
+
+      const dur = 0.22;
+      const bufferSize = Math.floor(audioCtx.sampleRate * dur);
+      const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+      const src = audioCtx.createBufferSource();
+      src.buffer = buffer;
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 2600;
+      filter.Q.value = 0.7;
+
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(0.42, time);
+      gain.gain.setValueAtTime(0.32, time + 0.11); // gated hold
+      gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(masterGain);
+      src.start(time);
     }
 
     function playHat(time, accent = false) {
-      const bufferSize = audioCtx.sampleRate * 0.05;
+      const bufferSize = Math.floor(audioCtx.sampleRate * 0.045);
       const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
       const data = buffer.getChannelData(0);
       for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
@@ -195,11 +244,11 @@
 
       const filter = audioCtx.createBiquadFilter();
       filter.type = 'highpass';
-      filter.frequency.value = 6500;
+      filter.frequency.value = 7200;
 
       const gain = audioCtx.createGain();
-      gain.gain.setValueAtTime(accent ? 0.22 : 0.10, time);
-      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.05);
+      gain.gain.setValueAtTime(accent ? 0.18 : 0.09, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.045);
 
       src.connect(filter);
       filter.connect(gain);
@@ -207,16 +256,60 @@
       src.start(time);
     }
 
-    function playSynth(time, freq, dur, type = 'sawtooth', vol = 0.18, cutoff = 1800) {
+    function playPowerChordPad(time, rootFreq, dur) {
+      // Root + Fifth + Octave detuned 80s synth brass pad
+      [rootFreq * 2, rootFreq * 3, rootFreq * 4].forEach((f) => {
+        const osc = audioCtx.createOscillator();
+        const filter = audioCtx.createBiquadFilter();
+        const gain = audioCtx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(f, time);
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(1400, time);
+        gain.gain.setValueAtTime(0.001, time);
+        gain.gain.linearRampToValueAtTime(0.065, time + 0.06);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(masterGain);
+        osc.start(time);
+        osc.stop(time + dur + 0.02);
+      });
+    }
+
+    function playHeroicLead(time, freq, dur) {
+      // Dual-detuned sawtooth lead for that 80s guitar/synth anthem sustain
+      [-6, 6].forEach((cents) => {
+        const osc = audioCtx.createOscillator();
+        const filter = audioCtx.createBiquadFilter();
+        const gain = audioCtx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(freq, time);
+        osc.detune.setValueAtTime(cents, time);
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(3400, time);
+        filter.frequency.exponentialRampToValueAtTime(1500, time + dur);
+        gain.gain.setValueAtTime(0.001, time);
+        gain.gain.linearRampToValueAtTime(0.11, time + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(masterGain);
+        osc.start(time);
+        osc.stop(time + dur + 0.02);
+      });
+    }
+
+    function playChugBass(time, freq, dur) {
       const osc = audioCtx.createOscillator();
       const filter = audioCtx.createBiquadFilter();
       const gain = audioCtx.createGain();
-      osc.type = type;
+      osc.type = 'sawtooth';
       osc.frequency.setValueAtTime(freq, time);
       filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(cutoff, time);
-      filter.frequency.exponentialRampToValueAtTime(Math.max(240, cutoff * 0.35), time + dur);
-      gain.gain.setValueAtTime(vol, time);
+      filter.frequency.setValueAtTime(750, time);
+      filter.frequency.exponentialRampToValueAtTime(220, time + dur);
+      gain.gain.setValueAtTime(0.24, time);
       gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
       osc.connect(filter);
       filter.connect(gain);
@@ -227,31 +320,41 @@
 
     function startMusicLoop() {
       if (musicTimer) return;
-      const stepMs = (60 / 128 / 2) * 1000; // eighth-note pulse at 128 BPM
+      const stepMs = (60 / 122 / 2) * 1000; // driving 8th-note pulse at 122 BPM
       musicTimer = setInterval(() => {
         if (!playing || !audioCtx || audioCtx.state !== 'running') return;
         const now = audioCtx.currentTime;
-        const step = stepIndex % 16;
+        const barStep = stepIndex % 16;
+        const phraseStep = stepIndex % 64;
+        const barIdx = Math.floor(phraseStep / 16);
+        const root = BAR_ROOTS[barIdx];
 
-        // Four-on-the-floor driving kick
-        if (step % 2 === 0) playKick(now);
-        // Off-beat hats
-        playHat(now, step % 2 === 1);
-
-        // Driving bassline
-        const bassFreq = BASS_NOTES[Math.floor(step / 2) % BASS_NOTES.length];
-        playSynth(now, bassFreq, 0.21, 'sawtooth', 0.24, 650);
-
-        // Energetic arpeggio lead (ramps up after 6s and in app scenes)
-        if (elapsed > 3.5) {
-          const arpFreq = ARP_NOTES[step % ARP_NOTES.length];
-          playSynth(now, arpFreq, 0.16, 'triangle', 0.16, 2600);
+        // Kick on 1 & 3 (steps 0, 4, 8, 12) + syncopated push on 10
+        if (barStep === 0 || barStep === 4 || barStep === 8 || barStep === 10 || barStep === 12) {
+          playKick(now);
         }
-        // Extra high octave shimmer on climax/transitions
-        if ((elapsed > 13.5 && elapsed < 16.5) || elapsed > 38) {
-          const highFreq = ARP_NOTES[(step + 2) % ARP_NOTES.length] * 2;
-          playSynth(now, highFreq, 0.12, 'sine', 0.11, 4200);
+        // Big 80s gated snare on 2 & 4 (steps 4? no, in 8th notes: 0=beat1, 2=beat2, 4=beat3, 6=beat4 -> wait: 16 steps = 2 bars or 1 bar of 16ths; at 8th-note stepMs, 8 steps = 1 bar!)
+        // Let's align: 8 eighth-notes per bar -> beat 1=0, beat 2=2, beat 3=4, beat 4=6
+        const eighthInBar = stepIndex % 8;
+        if (eighthInBar === 2 || eighthInBar === 6) {
+          playGatedSnare(now);
         }
+        playHat(now, eighthInBar % 2 === 1);
+
+        // Chugging 8th-note rock bassline
+        playChugBass(now, root, 0.21);
+
+        // Power-chord synth pad at start of each 16-step bar
+        if (barStep === 0) {
+          playPowerChordPad(now, root, 1.85);
+        }
+
+        // Soaring Top-Gun-style heroic lead melody
+        const leadNote = LEAD_MELODY[phraseStep];
+        if (leadNote) {
+          playHeroicLead(now, leadNote, 0.44);
+        }
+
         stepIndex += 1;
       }, stepMs);
     }
