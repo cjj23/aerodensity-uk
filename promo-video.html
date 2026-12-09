@@ -873,6 +873,13 @@
       }, 200);
     });
 
+    // Unlock audio on any click/tap anywhere on the page
+    const unlockAudio = () => {
+      ensureAudio();
+      startMusicLoop();
+    };
+    document.addEventListener('pointerdown', unlockAudio, { once: true });
+
     // Try starting audio immediately (shows "Click for Music" pill if browser blocks autoplay)
     try {
       ensureAudio();
