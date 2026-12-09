@@ -1,6 +1,6 @@
 # AeroDensity UK — Low-Altitude Traffic Forecast (`< 5,000 ft`)
 
-> **Quick Links:** [▶ Watch 30s Intro Video](https://devstar6466-alt.github.io/aerodensity-uk/promo-video.html) · [📄 Beginner Onboarding Pack (PDF)](https://devstar6466-alt.github.io/aerodensity-uk/ONBOARDING.pdf) · [📘 Onboarding Markdown](./ONBOARDING.md)
+> **Quick Links:** [▶ Watch Official 1080p60 Launch Film](https://devstar6466-alt.github.io/aerodensity-uk/promo-video.html) · [⬇ Download YouTube MP4](./aerodensity-uk-youtube-promo.mp4) · [📄 Beginner Onboarding Pack (PDF)](https://devstar6466-alt.github.io/aerodensity-uk/ONBOARDING.pdf) · [📘 Onboarding Markdown](./ONBOARDING.md)
 
 AeroDensity UK is a full-stack flight-planning and airspace situational-awareness web application that forecasts next-day aircraft congestion **below 5,000 ft AMSL** across 32 UK General Aviation (GA) airfields, gliding ridges, and controlled-airspace (TMA/CTA) chokepoints.
 
@@ -138,6 +138,7 @@ All notable changes made by team members are recorded here in reverse chronologi
 
 | Date (UTC) | Author | Area / Scope | Summary of Changes |
 | :--- | :--- | :--- | :--- |
+| 2026-12-09 | `devstar6466` (`@devstar6466-alt`, with Antigravity) | Media / YouTube Launch Film | Produced and mastered the 66s `1080p60` cinematic YouTube commercial (`aerodensity-uk-youtube-promo.mp4`, `-14 LUFS` EBU R128 stereo master combining 1080p Veo 3.1 aerial footage, 4K 3D-warped live app UI, 3-movement Lyria-002 score, British trailer narration & cockpit SFX), custom `1920×1080` YouTube thumbnail (`aerodensity-uk-youtube-thumbnail.jpg`), and chaptered screening player (`promo-video.html`). |
 | 2026-12-09 | `devstar6466` (`@devstar6466-alt`, with Antigravity) | Data & Features (#10) | Added UK Bank Holiday, School Holiday, Airshow, Fly-In & RA(T) NOTAM calendar (`src/server/ukEventsService.ts`, `GET/POST/DELETE /api/events`), wired 3 calendar/event predictors into `extractFeatureVector()`, and surfaced active NOTAMs + custom NOTAM simulator in `LeftBriefingPanel.tsx`. |
 | 2026-12-09 | `devstar6466` (`@devstar6466-alt`, with Antigravity) | UI / Cockpit Audio Alerts | Added Web Audio API cockpit sound alerts (`src/utils/soundAlerts.ts`) with distinct High (`≥52`) advisory chimes and Severe (`≥76`) master traffic warnings, automatic threshold escalation detection during 24h playback/sector selection, synchronized visual alert toast banner, top-bar mute/arm toggle, and one-click **Test Caution / Test Warning** buttons in `LeftBriefingPanel.tsx`. |
 | 2026-12-09 | `devstar6464` (`@devstar6466-alt`, with Antigravity) | Full Every-Day ADS-B & Verification (#2, #9) | Upgraded `scripts/fetch-real-uk-adsb.ts` (`--all` mode, paginated release indexing, resume & atomic checkpoints), harvested **all `1,360` available days (`48,750` UK sub-5,000 ft regional-hour observations, `2023-03`–`2026-12`)**, added `scripts/verify-model.ts`, and verified `< 2026` (`36,504` obs) vs. full `2026` holdout (`12,030` obs): **R² `76.1%`**, **Daytime RMSE `10.81`**, **Hotspot Recall `55.6%` (`76.9%` Precision)**, **Climatology Skill `+40.4%`**, **Spearman ρ `0.830`**. |

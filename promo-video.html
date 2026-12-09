@@ -2,1145 +2,261 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>AeroDensity UK — Promo Video (RAF/GA Encounter + App Intro)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AeroDensity UK — Official YouTube Commercial (1080p60 Cinema Master)</title>
   <style>
+    :root {
+      --bg: #03050a;
+      --panel: rgba(11, 17, 30, 0.86);
+      --border: rgba(56, 189, 248, 0.22);
+      --cyan: #22d3ee;
+      --emerald: #34d399;
+      --amber: #fbbf24;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      background: #05070c;
-      color: #f8fafc;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 75% 15%, rgba(34, 211, 238, 0.13), transparent 45%),
+        radial-gradient(circle at 20% 85%, rgba(245, 158, 11, 0.08), transparent 45%),
+        var(--bg);
+      color: var(--text);
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: center;
-      min-height: 100vh;
-      padding: 20px;
+      padding: 28px 20px 48px;
     }
-    .stage-wrap {
+    .shell {
       width: 100%;
-      max-width: 1080px;
-      background: #0b0f17;
-      border: 1px solid #1e293b;
-      border-radius: 12px;
-      overflow: hidden;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
-      position: relative;
+      max-width: 1180px;
     }
-    canvas {
-      display: block;
-      width: 100%;
-      height: auto;
-      aspect-ratio: 16 / 9;
-      background: #07090e;
-    }
-    .audio-banner {
-      position: absolute;
-      top: 14px;
-      right: 14px;
-      background: rgba(6, 182, 212, 0.92);
-      color: #041016;
-      border: none;
-      border-radius: 999px;
-      padding: 7px 14px;
-      font-size: 12px;
-      font-weight: 700;
-      cursor: pointer;
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
-    }
-    .audio-banner.hidden { display: none; }
-    .controls {
+    .topbar {
       display: flex;
       align-items: center;
-      gap: 10px;
-      padding: 12px 16px;
-      background: #0b0f17;
-      border-top: 1px solid #1e293b;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
     }
-    button {
-      background: #1e293b;
-      color: #f8fafc;
-      border: 1px solid #334155;
-      border-radius: 6px;
-      padding: 7px 13px;
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .badge {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      background: rgba(34, 211, 238, 0.12);
+      border: 1px solid rgba(34, 211, 238, 0.38);
+      padding: 5px 11px;
+      border-radius: 999px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      text-decoration: none;
+      background: #111a2e;
+      color: var(--text);
+      border: 1px solid #293956;
+      border-radius: 8px;
+      padding: 9px 15px;
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
-      transition: background 0.15s, border-color 0.15s;
-      white-space: nowrap;
+      transition: all 0.16s ease;
     }
-    button:hover { background: #334155; }
-    button.primary {
-      background: #06b6d4;
-      color: #041016;
-      border-color: #22d3ee;
+    .btn:hover {
+      border-color: var(--cyan);
+      background: #17243f;
     }
-    button.primary:hover { background: #22d3ee; }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
-    .progress-wrap {
-      flex: 1;
-      height: 8px;
-      background: #1e293b;
-      border-radius: 999px;
+    .btn.primary {
+      background: linear-gradient(135deg, #06b6d4, #22d3ee);
+      color: #031119;
+      border-color: #67e8f9;
+      font-weight: 700;
+      box-shadow: 0 8px 24px rgba(34, 211, 238, 0.25);
+    }
+    .btn.primary:hover {
+      filter: brightness(1.06);
+    }
+    .theater {
+      position: relative;
+      border-radius: 16px;
       overflow: hidden;
+      background: #000;
+      border: 1px solid var(--border);
+      box-shadow:
+        0 30px 80px rgba(0, 0, 0, 0.85),
+        0 0 60px rgba(34, 211, 238, 0.12);
+    }
+    video {
+      display: block;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #000;
+    }
+    .chapters {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .chap-btn {
+      background: var(--panel);
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      padding: 10px 12px;
+      text-align: left;
       cursor: pointer;
+      color: var(--text);
+      transition: border-color 0.15s, transform 0.15s, background 0.15s;
     }
-    .progress-bar {
-      height: 100%;
-      width: 0%;
-      background: linear-gradient(90deg, #06b6d4, #22d3ee);
+    .chap-btn:hover, .chap-btn.active {
+      border-color: var(--cyan);
+      background: rgba(14, 28, 48, 0.95);
+      transform: translateY(-1px);
     }
-    .time {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 12px;
-      color: #94a3b8;
-      min-width: 96px;
-      text-align: right;
+    .chap-time {
+      display: block;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      color: var(--cyan);
+      font-weight: 700;
+      margin-bottom: 3px;
     }
-    .hint {
-      margin-top: 10px;
-      font-size: 12px;
-      color: #64748b;
-      text-align: center;
+    .chap-title {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #e2e8f0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .kit {
+      margin-top: 22px;
+      background: var(--panel);
+      border: 1px solid #1e293b;
+      border-radius: 14px;
+      padding: 18px 22px;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 14px;
+      align-items: start;
+    }
+    .kit h2 {
+      margin: 0 0 6px;
+      font-size: 14px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--cyan);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .kit pre {
+      margin: 0;
+      white-space: pre-wrap;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: #cbd5e1;
     }
   </style>
 </head>
 <body>
-  <div class="stage-wrap">
-    <canvas id="stage" width="1920" height="1080"></canvas>
-    <button id="unmuteBanner" class="audio-banner">🔊 Click for Music</button>
-    <div class="controls">
-      <button id="playBtn" class="primary">Pause</button>
-      <button id="restartBtn">Restart</button>
-      <button id="muteBtn">Mute</button>
-      <div class="progress-wrap" id="progressWrap">
-        <div class="progress-bar" id="progressBar"></div>
+  <div class="shell">
+    <div class="topbar">
+      <div class="brand">
+        <span class="badge">1080p60 · -14 LUFS Master</span>
+        <h1>AeroDensity UK — Official YouTube Launch Film</h1>
       </div>
-      <div class="time" id="timeLabel">00.0s / 45.0s</div>
-      <button id="exportBtn">Export .webm</button>
+      <div class="actions">
+        <a class="btn" href="/">← Open Live App</a>
+        <a class="btn" href="./aerodensity-uk-youtube-thumbnail.jpg" download="aerodensity-uk-youtube-thumbnail.jpg">Download Thumbnail</a>
+        <a class="btn primary" href="./aerodensity-uk-youtube-promo.mp4" download="aerodensity-uk-youtube-promo.mp4">⬇ Download YouTube MP4</a>
+      </div>
     </div>
-  </div>
-  <div class="hint">
-    45s 1080p Promo (15s RAF &amp; Private Aircraft Encounter + 30s AeroDensity UK Intro) with synthesized soundtrack · Click <strong>Export .webm</strong> to download with audio.
+
+    <div class="theater">
+      <video id="player" controls playsinline preload="metadata" poster="./aerodensity-uk-youtube-thumbnail.jpg">
+        <source src="./aerodensity-uk-youtube-promo.mp4" type="video/mp4" />
+        Your browser does not support HTML5 video.
+      </video>
+    </div>
+
+    <div class="chapters" id="chapters">
+      <button class="chap-btn active" data-time="0"><span class="chap-time">00:00</span><span class="chap-title">The Contested Sky</span></button>
+      <button class="chap-btn" data-time="8"><span class="chap-time">00:08</span><span class="chap-title">Fast-Jet Surge</span></button>
+      <button class="chap-btn" data-time="16"><span class="chap-time">00:16</span><span class="chap-title">AeroDensity UK Reveal</span></button>
+      <button class="chap-btn" data-time="23"><span class="chap-time">00:23</span><span class="chap-title">3D Dark-Radar Map</span></button>
+      <button class="chap-btn" data-time="34"><span class="chap-time">00:34</span><span class="chap-title">Route Deconfliction</span></button>
+      <button class="chap-btn" data-time="44"><span class="chap-time">00:44</span><span class="chap-title">48,750 ADS-B Proof</span></button>
+      <button class="chap-btn" data-time="53.5"><span class="chap-time">00:53</span><span class="chap-title">Cloud Breakout</span></button>
+      <button class="chap-btn" data-time="60"><span class="chap-time">01:00</span><span class="chap-title">Launch &amp; Open Source</span></button>
+    </div>
+
+    <div class="kit">
+      <div>
+        <h2>Ready-to-Paste YouTube Description &amp; Chapters</h2>
+        <pre id="ytCopy">AeroDensity UK — Own Tomorrow’s Sky Below 5,000 ft.
+Next-day hourly low-altitude traffic congestion forecasting across 35 UK General Aviation airfields, gliding ridges, and TMA/LFA chokepoints—powered by 48,750 real UK sub-5,000 ft ADS-B observations (2023–2026), UK Met Office + ECMWF weather, and Peak-Weighted Ridge ML.
+
+00:00 Britain’s Contested Sky Below 5,000 ft
+00:08 When Fair-Weather Chokepoints &amp; Fast Jets Collide
+00:16 Introducing AeroDensity UK
+00:23 Live Dark-Radar Forecast Map &amp; 24h UTC Trajectory
+00:34 5-Year Weather Analogs, NOTAMs &amp; Departure Deconfliction
+00:44 Validated on 48,750 Real UK ADS-B Radar Observations (76.1% R²)
+00:53 Fly Smarter — See the Surge Before You Launch
+01:00 Open Source &amp; Google Cloud Run Ready
+
+Explore the code &amp; run locally: https://github.com/devstar6466-alt/aerodensity-uk</pre>
+      </div>
+      <button class="btn" id="copyBtn">Copy YouTube Copy</button>
+    </div>
   </div>
 
   <script>
-    const canvas = document.getElementById('stage');
-    const ctx = canvas.getContext('2d');
-    const playBtn = document.getElementById('playBtn');
-    const restartBtn = document.getElementById('restartBtn');
-    const muteBtn = document.getElementById('muteBtn');
-    const unmuteBanner = document.getElementById('unmuteBanner');
-    const exportBtn = document.getElementById('exportBtn');
-    const progressWrap = document.getElementById('progressWrap');
-    const progressBar = document.getElementById('progressBar');
-    const timeLabel = document.getElementById('timeLabel');
-
-    const DURATION = 45.0; // 15s RAF/GA encounter + 30s app intro
-    let elapsed = 0;
-    let playing = true;
-    let muted = false;
-    let lastTs = null;
-
-    // --- Web Audio API 80s Aviation Anthem (Heroic Guitar/Synth + FM Bells + Delay) ---
-    let audioCtx = null;
-    let masterGain = null;
-    let fxBus = null;
-    let mediaDest = null;
-    let musicTimer = null;
-    let stepIndex = 0;
-
-    // Triumphant D-major / Mixolydian 80s anthem progression (D - A - G - A)
-    const BAR_ROOTS = [73.42, 110.00, 98.00, 110.00]; // D2, A2, G2, A2
-    // Soaring original anthem melody (64 eighth-notes = 8 bars)
-    const LEAD_MELODY = [
-      // Bar 1 (D): D4 . A4 . . . G4 F#4 E4 . D4 . . . . .
-      293.66, null, 440.00, null, null, null, 392.00, 369.99, 329.63, null, 293.66, null, null, null, null, null,
-      // Bar 2 (A): E4 . A4 . . . B4 . A4 . . . . . . .
-      329.63, null, 440.00, null, null, null, 493.88, null, 440.00, null, null, null, null, null, null, null,
-      // Bar 3 (G): G4 . B4 . D5 . . . C#5 . B4 . A4 . G4 .
-      392.00, null, 493.88, null, 587.33, null, null, null, 554.37, null, 493.88, null, 440.00, null, 392.00, null,
-      // Bar 4 (A): A4 . . . E5 . . . D5 . . . . . . .
-      440.00, null, null, null, 659.25, null, null, null, 587.33, null, null, null, null, null, null, null,
-    ];
-
-    function makeDistortionCurve(amount = 28) {
-      const n = 256;
-      const curve = new Float32Array(n);
-      for (let i = 0; i < n; i++) {
-        const x = (i * 2) / n - 1;
-        curve[i] = ((3 + amount) * x * 20 * (Math.PI / 180)) / (Math.PI + amount * Math.abs(x));
-      }
-      return curve;
-    }
-
-    function ensureAudio() {
-      if (!audioCtx) {
-        const AudioContext = window.AudioContext || window.webkitAudioContext;
-        audioCtx = new AudioContext();
-        masterGain = audioCtx.createGain();
-        masterGain.gain.value = muted ? 0 : 0.48;
-        mediaDest = audioCtx.createMediaStreamDestination();
-        masterGain.connect(audioCtx.destination);
-        masterGain.connect(mediaDest);
-
-        // 80s Anthem Echo/Delay Bus
-        const delay = audioCtx.createDelay(1.0);
-        delay.delayTime.value = 0.258; // dotted-8th style echo at 116 BPM
-        const fb = audioCtx.createGain();
-        fb.gain.value = 0.30;
-        const delayFilter = audioCtx.createBiquadFilter();
-        delayFilter.type = 'lowpass';
-        delayFilter.frequency.value = 2400;
-        delay.connect(delayFilter);
-        delayFilter.connect(fb);
-        fb.connect(delay);
-        delayFilter.connect(masterGain);
-        fxBus = delay;
-      }
-      if (audioCtx.state === 'suspended') {
-        audioCtx.resume().then(() => {
-          unmuteBanner.classList.add('hidden');
-        }).catch(() => {});
-      } else {
-        unmuteBanner.classList.add('hidden');
-      }
-    }
-
-    function playKick(time) {
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(150, time);
-      osc.frequency.exponentialRampToValueAtTime(42, time + 0.14);
-      gain.gain.setValueAtTime(0.95, time);
-      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.18);
-      osc.connect(gain);
-      gain.connect(masterGain);
-      osc.start(time);
-      osc.stop(time + 0.19);
-    }
-
-    function playGatedSnare(time) {
-      const osc = audioCtx.createOscillator();
-      const oscGain = audioCtx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(200, time);
-      osc.frequency.exponentialRampToValueAtTime(105, time + 0.13);
-      oscGain.gain.setValueAtTime(0.45, time);
-      oscGain.gain.exponentialRampToValueAtTime(0.001, time + 0.15);
-      osc.connect(oscGain);
-      oscGain.connect(masterGain);
-      osc.start(time);
-      osc.stop(time + 0.16);
-
-      const dur = 0.26;
-      const bufferSize = Math.floor(audioCtx.sampleRate * dur);
-      const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
-      const src = audioCtx.createBufferSource();
-      src.buffer = buffer;
-
-      const filter = audioCtx.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.frequency.value = 2400;
-      filter.Q.value = 0.65;
-
-      const gain = audioCtx.createGain();
-      gain.gain.setValueAtTime(0.44, time);
-      gain.gain.setValueAtTime(0.34, time + 0.14);
-      gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
-
-      src.connect(filter);
-      filter.connect(gain);
-      gain.connect(masterGain);
-      if (fxBus) gain.connect(fxBus);
-      src.start(time);
-    }
-
-    function playTom(time, pitch = 140) {
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(pitch, time);
-      osc.frequency.exponentialRampToValueAtTime(pitch * 0.48, time + 0.22);
-      gain.gain.setValueAtTime(0.55, time);
-      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.24);
-      osc.connect(gain);
-      gain.connect(masterGain);
-      if (fxBus) gain.connect(fxBus);
-      osc.start(time);
-      osc.stop(time + 0.25);
-    }
-
-    function playHat(time, accent = false) {
-      const bufferSize = Math.floor(audioCtx.sampleRate * 0.045);
-      const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
-      const src = audioCtx.createBufferSource();
-      src.buffer = buffer;
-
-      const filter = audioCtx.createBiquadFilter();
-      filter.type = 'highpass';
-      filter.frequency.value = 7500;
-
-      const gain = audioCtx.createGain();
-      gain.gain.setValueAtTime(accent ? 0.16 : 0.08, time);
-      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.045);
-
-      src.connect(filter);
-      filter.connect(gain);
-      gain.connect(masterGain);
-      src.start(time);
-    }
-
-    function playFmBell(time, freq) {
-      // Classic 80s DX7-style shimmering bell chime
-      const carrier = audioCtx.createOscillator();
-      const mod = audioCtx.createOscillator();
-      const modGain = audioCtx.createGain();
-      const gain = audioCtx.createGain();
-
-      carrier.type = 'sine';
-      carrier.frequency.setValueAtTime(freq, time);
-      mod.type = 'sine';
-      mod.frequency.setValueAtTime(freq * 3.5, time);
-      modGain.gain.setValueAtTime(freq * 1.8, time);
-      modGain.gain.exponentialRampToValueAtTime(1, time + 0.6);
-
-      gain.gain.setValueAtTime(0.001, time);
-      gain.gain.linearRampToValueAtTime(0.14, time + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.001, time + 1.4);
-
-      mod.connect(modGain);
-      modGain.connect(carrier.frequency);
-      carrier.connect(gain);
-      gain.connect(masterGain);
-      if (fxBus) gain.connect(fxBus);
-      carrier.start(time);
-      mod.start(time);
-      carrier.stop(time + 1.45);
-      mod.stop(time + 1.45);
-    }
-
-    function playPowerChordPad(time, rootFreq, dur) {
-      [rootFreq * 2, rootFreq * 3, rootFreq * 4].forEach((f) => {
-        const osc = audioCtx.createOscillator();
-        const filter = audioCtx.createBiquadFilter();
-        const gain = audioCtx.createGain();
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(f, time);
-        filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(1250, time);
-        gain.gain.setValueAtTime(0.001, time);
-        gain.gain.linearRampToValueAtTime(0.06, time + 0.12);
-        gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
-        osc.connect(filter);
-        filter.connect(gain);
-        gain.connect(masterGain);
-        osc.start(time);
-        osc.stop(time + dur + 0.02);
+    const player = document.getElementById('player');
+    const btns = Array.from(document.querySelectorAll('.chap-btn'));
+    btns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        player.currentTime = parseFloat(btn.dataset.time || '0');
+        player.play();
       });
-    }
-
-    function playAnthemGuitarLead(time, freq, dur) {
-      // Singing 80s electric guitar / synth lead with overdrive, vibrato & echo
-      const shaper = audioCtx.createWaveShaper();
-      shaper.curve = makeDistortionCurve(24);
-      const filter = audioCtx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(3200, time);
-      filter.frequency.exponentialRampToValueAtTime(1600, time + dur);
-
-      const gain = audioCtx.createGain();
-      gain.gain.setValueAtTime(0.001, time);
-      gain.gain.linearRampToValueAtTime(0.15, time + 0.035);
-      gain.gain.setValueAtTime(0.13, time + dur * 0.65);
-      gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
-
-      // Vibrato LFO
-      const lfo = audioCtx.createOscillator();
-      const lfoGain = audioCtx.createGain();
-      lfo.frequency.value = 5.4;
-      lfoGain.gain.value = 5.5;
-      lfo.connect(lfoGain);
-
-      [-7, 7].forEach((cents) => {
-        const osc = audioCtx.createOscillator();
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(freq, time);
-        osc.detune.setValueAtTime(cents, time);
-        lfoGain.connect(osc.detune);
-        osc.connect(shaper);
-        osc.start(time);
-        osc.stop(time + dur + 0.02);
+    });
+    player.addEventListener('timeupdate', () => {
+      const t = player.currentTime;
+      let activeIdx = 0;
+      btns.forEach((b, i) => {
+        if (t >= parseFloat(b.dataset.time || '0')) activeIdx = i;
       });
-
-      shaper.connect(filter);
-      filter.connect(gain);
-      gain.connect(masterGain);
-      if (fxBus) gain.connect(fxBus);
-
-      lfo.start(time);
-      lfo.stop(time + dur + 0.02);
-    }
-
-    function playChugBass(time, freq, dur) {
-      const osc = audioCtx.createOscillator();
-      const filter = audioCtx.createBiquadFilter();
-      const gain = audioCtx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(freq, time);
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(680, time);
-      filter.frequency.exponentialRampToValueAtTime(200, time + dur);
-      gain.gain.setValueAtTime(0.26, time);
-      gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
-      osc.connect(filter);
-      filter.connect(gain);
-      gain.connect(masterGain);
-      osc.start(time);
-      osc.stop(time + dur + 0.01);
-    }
-
-    function startMusicLoop() {
-      if (musicTimer) return;
-      const stepMs = (60 / 116 / 2) * 1000; // heroic 116 BPM 8th-note pulse
-      musicTimer = setInterval(() => {
-        if (!playing || !audioCtx || audioCtx.state !== 'running') return;
-        const now = audioCtx.currentTime;
-        const barStep = stepIndex % 16;
-        const phraseStep = stepIndex % 64;
-        const barIdx = Math.floor(phraseStep / 16);
-        const root = BAR_ROOTS[barIdx];
-        const eighthInBar = stepIndex % 8;
-
-        // Driving kick on 1 & 3 + syncopated rock push
-        if (eighthInBar === 0 || eighthInBar === 4 || (barStep === 10)) {
-          playKick(now);
-        }
-        // Big 80s gated snare on 2 & 4
-        if (eighthInBar === 2 || eighthInBar === 6) {
-          playGatedSnare(now);
-        }
-        // Tom fill at end of 4-bar phrase
-        if (phraseStep === 60) playTom(now, 175);
-        if (phraseStep === 62) playTom(now, 130);
-        if (phraseStep === 63) playTom(now, 95);
-
-        playHat(now, eighthInBar % 2 === 1);
-        playChugBass(now, root, 0.22);
-
-        if (barStep === 0) {
-          playPowerChordPad(now, root, 2.0);
-          playFmBell(now, root * 8);
-        }
-
-        const leadNote = LEAD_MELODY[phraseStep];
-        if (leadNote) {
-          playAnthemGuitarLead(now, leadNote, 0.68);
-        }
-
-        stepIndex += 1;
-      }, stepMs);
-    }
-
-    // --- Drawing Helpers ---
-    const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
-    const easeOut = (t) => 1 - Math.pow(1 - clamp(t), 3);
-
-    function drawBackground(t) {
-      const grad = ctx.createRadialGradient(1420, 320, 60, 960, 540, 1200);
-      grad.addColorStop(0, '#0d2638');
-      grad.addColorStop(0.55, '#07090e');
-      grad.addColorStop(1, '#04060a');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, 1920, 1080);
-
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.05)';
-      ctx.lineWidth = 1;
-      for (let x = 0; x <= 1920; x += 80) {
-        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 1080); ctx.stroke();
-      }
-      for (let y = 0; y <= 1080; y += 80) {
-        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(1920, y); ctx.stroke();
-      }
-    }
-
-    function drawHudChrome(t) {
-      ctx.fillStyle = 'rgba(11, 15, 23, 0.82)';
-      ctx.fillRect(0, 0, 1920, 76);
-      ctx.strokeStyle = 'rgba(34, 211, 238, 0.25)';
-      ctx.beginPath(); ctx.moveTo(0, 76); ctx.lineTo(1920, 76); ctx.stroke();
-
-      ctx.fillStyle = '#22d3ee';
-      ctx.font = '700 22px system-ui, sans-serif';
-      ctx.fillText('AERODENSITY UK', 72, 46);
-
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = '600 18px ui-monospace, monospace';
-      ctx.fillText('LOW-ALTITUDE TRAFFIC FORECAST  ·  < 5,000 FT AMSL', 1290, 46);
-
-      ctx.fillStyle = 'rgba(34, 211, 238, 0.18)';
-      ctx.fillRect(0, 1072, 1920, 8);
-      ctx.fillStyle = '#22d3ee';
-      ctx.fillRect(0, 1072, 1920 * clamp(t / DURATION), 8);
-    }
-
-    function drawRadar(cx, cy, radius, t, alpha = 1) {
-      ctx.save();
-      ctx.globalAlpha = alpha;
-      [1, 0.72, 0.45, 0.22].forEach((r, idx) => {
-        ctx.beginPath();
-        ctx.arc(cx, cy, radius * r, 0, Math.PI * 2);
-        ctx.strokeStyle = idx === 0 ? 'rgba(34, 211, 238, 0.45)' : 'rgba(56, 189, 248, 0.22)';
-        ctx.lineWidth = idx === 0 ? 2 : 1.5;
-        ctx.stroke();
-      });
-
-      const angle = (t * 0.9) % (Math.PI * 2);
-      const sweepGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
-      sweepGrad.addColorStop(0, 'rgba(34, 211, 238, 0.05)');
-      sweepGrad.addColorStop(1, 'rgba(34, 211, 238, 0.35)');
-      ctx.fillStyle = sweepGrad;
-      ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.arc(cx, cy, radius, angle - 0.55, angle);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.lineTo(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius);
-      ctx.strokeStyle = '#22d3ee';
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    function drawPill(x, y, text, border = '#22d3ee', bg = 'rgba(34, 211, 238, 0.12)', fg = '#22d3ee') {
-      ctx.save();
-      ctx.font = '700 20px ui-monospace, monospace';
-      const w = ctx.measureText(text).width + 36;
-      ctx.fillStyle = bg;
-      ctx.strokeStyle = border;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.roundRect(x, y, w, 44, 8);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = fg;
-      ctx.fillText(text, x + 18, y + 29);
-      ctx.restore();
-      return w;
-    }
-
-    function drawCard(x, y, w, h, title, big, sub, accent = '#22d3ee') {
-      ctx.save();
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-      ctx.strokeStyle = 'rgba(51, 65, 85, 0.9)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.roundRect(x, y, w, h, 12);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = accent;
-      ctx.fillRect(x, y, w, 5);
-
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = '600 18px system-ui, sans-serif';
-      ctx.fillText(title, x + 24, y + 42);
-
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '800 44px ui-monospace, monospace';
-      ctx.fillText(big, x + 24, y + 102);
-
-      ctx.fillStyle = '#cbd5e1';
-      ctx.font = '400 19px system-ui, sans-serif';
-      ctx.fillText(sub, x + 24, y + 140);
-      ctx.restore();
-    }
-
-    // --- 15s Opening Clip: RAF Fast Jet in sight of Private GA Aircraft ---
-    function drawPrivateAircraft(x, y, scale, t) {
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.scale(scale, scale);
-
-      // Fuselage (white & cyan GA livery)
-      ctx.fillStyle = '#f8fafc';
-      ctx.beginPath();
-      ctx.moveTo(85, 0);
-      ctx.quadraticCurveTo(40, -14, -65, -8);
-      ctx.lineTo(-95, -42); // tail fin
-      ctx.lineTo(-108, -42);
-      ctx.lineTo(-92, 6);
-      ctx.lineTo(65, 12);
-      ctx.closePath();
-      ctx.fill();
-
-      // Cabin windows
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.roundRect(5, -11, 34, 10, 3);
-      ctx.fill();
-
-      // High wing
-      ctx.fillStyle = '#cbd5e1';
-      ctx.beginPath();
-      ctx.moveTo(-18, -12);
-      ctx.lineTo(36, -12);
-      ctx.lineTo(18, -22);
-      ctx.lineTo(-28, -22);
-      ctx.closePath();
-      ctx.fill();
-
-      // Accent stripe
-      ctx.fillStyle = '#06b6d4';
-      ctx.fillRect(-70, 1, 130, 4);
-
-      // Spinning propeller blur
-      const propR = 22 + 4 * Math.sin(t * 45);
-      ctx.strokeStyle = 'rgba(226, 232, 240, 0.75)';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(88, -propR);
-      ctx.lineTo(88, propR);
-      ctx.stroke();
-
-      // Nav strobe
-      if (Math.floor(t * 4) % 2 === 0) {
-        ctx.fillStyle = '#ef4444';
-        ctx.beginPath();
-        ctx.arc(-96, -42, 4, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
-
-    function drawRafJet(x, y, scale, angleRad, t) {
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(angleRad);
-      ctx.scale(scale, scale);
-
-      // Twin afterburner exhaust glow
-      const flicker = 0.8 + 0.25 * Math.sin(t * 50);
-      const flame = ctx.createLinearGradient(-115, 0, -195 * flicker, 0);
-      flame.addColorStop(0, '#fef08a');
-      flame.addColorStop(0.4, '#f97316');
-      flame.addColorStop(1, 'rgba(239, 68, 68, 0)');
-      ctx.fillStyle = flame;
-      ctx.beginPath();
-      ctx.moveTo(-110, -7);
-      ctx.lineTo(-195 * flicker, 0);
-      ctx.lineTo(-110, 7);
-      ctx.closePath();
-      ctx.fill();
-
-      // Typhoon-style delta wing & fuselage (RAF low-vis grey)
-      ctx.fillStyle = '#64748b';
-      ctx.beginPath();
-      ctx.moveTo(125, 0);      // nose radome
-      ctx.lineTo(55, -10);
-      ctx.lineTo(-65, -72);    // delta wing tip
-      ctx.lineTo(-105, -72);
-      ctx.lineTo(-98, -14);
-      ctx.lineTo(-112, -14);
-      ctx.lineTo(-112, 14);
-      ctx.lineTo(-98, 14);
-      ctx.lineTo(-105, 72);
-      ctx.lineTo(-65, 72);
-      ctx.lineTo(55, 10);
-      ctx.closePath();
-      ctx.fill();
-
-      // Fuselage spine highlight
-      ctx.fillStyle = '#94a3b8';
-      ctx.beginPath();
-      ctx.moveTo(125, 0);
-      ctx.lineTo(45, -8);
-      ctx.lineTo(-105, -8);
-      ctx.lineTo(-105, 8);
-      ctx.lineTo(45, 8);
-      ctx.closePath();
-      ctx.fill();
-
-      // Canards
-      ctx.fillStyle = '#475569';
-      ctx.beginPath();
-      ctx.moveTo(68, -6); ctx.lineTo(45, -26); ctx.lineTo(35, -24); ctx.lineTo(45, -6); ctx.closePath(); ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(68, 6); ctx.lineTo(45, 26); ctx.lineTo(35, 24); ctx.lineTo(45, 6); ctx.closePath(); ctx.fill();
-
-      // Bubble canopy
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.ellipse(52, 0, 26, 7, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // RAF Roundel (red/white/blue)
-      const rx = -55, ry = -34;
-      ctx.fillStyle = '#1d4ed8'; ctx.beginPath(); ctx.arc(rx, ry, 9, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#f8fafc'; ctx.beginPath(); ctx.arc(rx, ry, 5.5, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#dc2626'; ctx.beginPath(); ctx.arc(rx, ry, 2.8, 0, Math.PI * 2); ctx.fill();
-
-      ctx.restore();
-    }
-
-    function drawCinematicOverlay(t) {
-      // Filmic radial vignette
-      const vig = ctx.createRadialGradient(960, 540, 420, 960, 540, 1180);
-      vig.addColorStop(0, 'rgba(0,0,0,0)');
-      vig.addColorStop(1, 'rgba(0,0,0,0.58)');
-      ctx.fillStyle = vig;
-      ctx.fillRect(0, 0, 1920, 1080);
-
-      // 2.39:1 Anamorphic letterbox bars
-      ctx.fillStyle = '#030407';
-      ctx.fillRect(0, 0, 1920, 62);
-      ctx.fillRect(0, 1018, 1920, 62);
-
-      // Subtle progress hairline along bottom letterbox edge
-      ctx.fillStyle = 'rgba(34, 211, 238, 0.22)';
-      ctx.fillRect(0, 1016, 1920, 2);
-      ctx.fillStyle = '#22d3ee';
-      ctx.fillRect(0, 1016, 1920 * clamp(t / DURATION), 2);
-
-      // Smooth fade-in (0-0.8s), 15s transition flash/dip, and fade-to-black (44.0-45.0s)
-      let blackAlpha = 0;
-      if (t < 0.8) blackAlpha = 1 - easeOut(t / 0.8);
-      else if (t >= 14.5 && t < 15.5) blackAlpha = Math.sin(clamp((t - 14.5) / 1.0) * Math.PI) * 0.85;
-      else if (t > 44.0) blackAlpha = clamp((t - 44.0) / 1.0);
-
-      if (blackAlpha > 0.01) {
-        ctx.fillStyle = `rgba(3, 4, 7, ${blackAlpha.toFixed(3)})`;
-        ctx.fillRect(0, 0, 1920, 1080);
-      }
-    }
-
-    function renderEncounterClip(t) {
-      ctx.save();
-      // Chase-plane camera drift + slow cinematic zoom-in
-      const camZoom = 1.0 + 0.06 * (t / 15);
-      const camX = Math.sin(t * 0.9) * 6;
-      const camY = Math.cos(t * 1.1) * 4;
-      ctx.translate(960 + camX, 540 + camY);
-      ctx.scale(camZoom, camZoom);
-      ctx.translate(-960, -540);
-
-      // Dramatic golden-hour into twilight UK sky
-      const sky = ctx.createLinearGradient(0, 0, 0, 1080);
-      sky.addColorStop(0, '#030712');
-      sky.addColorStop(0.42, '#0c1e3a');
-      sky.addColorStop(0.72, '#1e3a5f');
-      sky.addColorStop(0.88, '#9a3412');
-      sky.addColorStop(1, '#1c1917');
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, 1920, 1080);
-
-      // Low sun glow + subtle anamorphic horizontal lens flare
-      const sunX = 1480 - t * 12;
-      const sunY = 740;
-      const sunGlow = ctx.createRadialGradient(sunX, sunY, 10, sunX, sunY, 460);
-      sunGlow.addColorStop(0, 'rgba(254, 240, 138, 0.55)');
-      sunGlow.addColorStop(0.22, 'rgba(249, 115, 22, 0.28)');
-      sunGlow.addColorStop(1, 'rgba(249, 115, 22, 0)');
-      ctx.fillStyle = sunGlow;
-      ctx.fillRect(0, 0, 1920, 1080);
-
-      // Anamorphic cyan/amber streak
-      const streak = ctx.createLinearGradient(sunX - 550, sunY, sunX + 550, sunY);
-      streak.addColorStop(0, 'rgba(56, 189, 248, 0)');
-      streak.addColorStop(0.5, 'rgba(186, 230, 253, 0.22)');
-      streak.addColorStop(1, 'rgba(56, 189, 248, 0)');
-      ctx.fillStyle = streak;
-      ctx.fillRect(sunX - 550, sunY - 3, 1100, 6);
-
-      // 3-layer parallax cloud banks
-      for (let i = 0; i < 9; i++) {
-        const speed = 35 + (i % 3) * 28;
-        const cx = 2150 - ((t * speed + i * 310) % 2550);
-        const cy = 180 + (i % 5) * 125;
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(226, 232, 240, 0.06)' : 'rgba(251, 146, 60, 0.05)';
-        ctx.beginPath();
-        ctx.ellipse(cx, cy, 260 + (i % 3) * 70, 32 + (i % 2) * 14, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Rolling UK hills silhouette at bottom
-      ctx.fillStyle = '#04060b';
-      ctx.beginPath();
-      ctx.moveTo(0, 1080);
-      for (let x = 0; x <= 1920; x += 50) {
-        const h = 845 + Math.sin((x + t * 95) * 0.004) * 38 + Math.cos((x + t * 55) * 0.011) * 18;
-        ctx.lineTo(x, h);
-      }
-      ctx.lineTo(1920, 1080);
-      ctx.closePath();
-      ctx.fill();
-
-      // Private GA aircraft cruising left -> right
-      const gaX = 330 + t * 40;
-      const gaY = 585 + Math.sin(t * 1.3) * 12;
-      drawPrivateAircraft(gaX, gaY, 1.5, t);
-
-      // RAF Typhoon jet sweeping through upper-right in visual sight, banking
-      const rafX = 1790 - t * 94;
-      const rafY = 335 + Math.sin(t * 0.85) * 32;
-      const rafAngle = Math.PI - 0.14 + Math.sin(t * 0.7) * 0.06;
-
-      // Twin wingtip vortex contrails behind RAF jet
-      ctx.strokeStyle = 'rgba(226, 232, 240, 0.25)';
-      ctx.lineWidth = 3.5;
-      ctx.beginPath(); ctx.moveTo(rafX + 115, rafY - 18); ctx.lineTo(1960, rafY - 48); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(rafX + 115, rafY + 14); ctx.lineTo(1960, rafY - 10); ctx.stroke();
-
-      drawRafJet(rafX, rafY, 1.6, rafAngle, t);
-
-      // HUD proximity line & brackets
-      const distNm = Math.max(0.6, (2.4 - Math.abs(t - 7.5) * 0.18)).toFixed(1);
-      ctx.save();
-      ctx.setLineDash([8, 8]);
-      ctx.strokeStyle = 'rgba(251, 191, 36, 0.6)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(gaX + 45, gaY - 10);
-      ctx.lineTo(rafX - 45, rafY + 10);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      [
-        { x: gaX, y: gaY, label: 'G-AERO · PRIVATE GA · 2,400 FT', color: '#22d3ee' },
-        { x: rafX, y: rafY, label: 'RAF FAST JET · LFA TRANSIT · 2,800 FT', color: '#f97316' },
-      ].forEach((tgt) => {
-        ctx.strokeStyle = tgt.color;
-        ctx.lineWidth = 2;
-        ctx.strokeRect(tgt.x - 125, tgt.y - 68, 250, 136);
-        ctx.fillStyle = tgt.color;
-        ctx.font = '700 15px ui-monospace, monospace';
-        ctx.fillText(tgt.label, tgt.x - 125, tgt.y - 78);
-      });
-
-      const midX = (gaX + rafX) / 2;
-      const midY = (gaY + rafY) / 2;
-      drawPill(midX - 155, midY - 22, `VISUAL PROXIMITY: ${distNm} NM`, '#f59e0b', 'rgba(15, 23, 42, 0.92)', '#fbbf24');
-      ctx.restore();
-      ctx.restore();
-
-      // Trailer-style centered captions above lower letterbox
-      ctx.save();
-      ctx.textAlign = 'center';
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
-      ctx.shadowBlur = 18;
-      ctx.fillStyle = '#22d3ee';
-      ctx.font = '700 18px ui-monospace, monospace';
-      if (t < 5) {
-        ctx.fillText('UK LOW-LEVEL AIRSPACE  ·  BELOW 5,000 FT AMSL', 960, 888);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '800 40px system-ui, sans-serif';
-        ctx.fillText('RAF fast jets and 10,000+ GA pilots share the same sky.', 960, 945);
-      } else if (t < 10) {
-        ctx.fillStyle = '#fb923c';
-        ctx.fillText('THE DECONFLICTION CHALLENGE', 960, 888);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '800 40px system-ui, sans-serif';
-        ctx.fillText('See-and-avoid gets harder when fair-weather chokepoints surge.', 960, 945);
-      } else {
-        ctx.fillStyle = '#34d399';
-        ctx.fillText('INTRODUCING AERODENSITY UK', 960, 888);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '800 40px system-ui, sans-serif';
-        ctx.fillText('See tomorrow’s congestion before you take off.', 960, 945);
-      }
-      ctx.restore();
-    }
-
-    function renderScene(t) {
-      // 0 - 15s: RAF plane in sight of private aircraft
-      if (t < 15) {
-        renderEncounterClip(t);
-        drawCinematicOverlay(t);
-        return;
-      }
-
-      // 15 - 45s: 30s AeroDensity UK app showcase with subtle Ken Burns zoom
-      const appT = t - 15;
-      drawBackground(t);
-      drawHudChrome(t);
-
-      // SCENE 1 (15 - 21s): The Hook
-      if (appT < 6) {
-        const p = easeOut(appT / 1.0);
-        drawRadar(1420, 560, 340, appT, 0.9);
-        const blips = [
-          { x: 1460, y: 510, c: '#ef4444', l: 'BOV-COR 82' },
-          { x: 1360, y: 450, c: '#f97316', l: 'EGTB 68' },
-          { x: 1510, y: 630, c: '#f59e0b', l: 'EGSU 49' },
-          { x: 1290, y: 600, c: '#10b981', l: 'EGBP 24' },
-        ];
-        blips.forEach((b, i) => {
-          const pulse = 1 + 0.35 * Math.sin(appT * 4 + i);
-          ctx.beginPath(); ctx.arc(b.x, b.y, 10 * pulse, 0, Math.PI * 2); ctx.fillStyle = b.c + '44'; ctx.fill();
-          ctx.beginPath(); ctx.arc(b.x, b.y, 6, 0, Math.PI * 2); ctx.fillStyle = b.c; ctx.fill();
-          ctx.fillStyle = '#e2e8f0'; ctx.font = '600 15px ui-monospace, monospace'; ctx.fillText(b.l, b.x + 14, b.y + 5);
-        });
-
-        ctx.save();
-        ctx.globalAlpha = p;
-        drawPill(90, 230, 'MEET AERODENSITY UK');
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '800 66px system-ui, sans-serif';
-        ctx.fillText('UK airspace intelligence', 90, 360);
-        ctx.fillStyle = '#22d3ee';
-        ctx.fillText('below 5,000 ft.', 90, 442);
-        ctx.fillStyle = '#cbd5e1';
-        ctx.font = '400 28px system-ui, sans-serif';
-        ctx.fillText('Next-day hourly traffic forecasts across 32 UK', 90, 530);
-        ctx.fillText('airfields, gliding ridges & TMA chokepoints.', 90, 572);
-        if (appT > 1.8) {
-          drawPill(90, 660, '32 UK SECTORS  ·  OPEN-METEO 5-YR  ·  RIDGE ML', '#38bdf8', 'rgba(15,23,42,0.9)', '#e2e8f0');
-        }
-        ctx.restore();
-      }
-      // SCENE 2 (21 - 27s): Forecast Map
-      else if (appT < 12) {
-        const local = appT - 6;
-        const p = easeOut(local / 0.8);
-        ctx.save();
-        ctx.globalAlpha = p;
-        drawPill(90, 140, '01 / FORECAST MAP & TIMELINE');
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '800 54px system-ui, sans-serif';
-        ctx.fillText('See hotspots before you pre-flight.', 90, 255);
-
-        const hour = Math.min(18, Math.floor(7 + local * 1.8));
-        drawCard(90, 330, 540, 175, '24-HOUR UTC SCRUBBER', `${String(hour).padStart(2, '0')}:00 UTC`, 'Animate tomorrow’s traffic wave & VMC %', '#22d3ee');
-        drawCard(670, 330, 540, 175, '4 ALTITUDE STRATA', 'SFC – 5,000 ft', 'Slice circuits, TMA transit & soaring ridges', '#f59e0b');
-        drawCard(1250, 330, 580, 175, '90% CONFIDENCE BANDS', '16 ac (12–21)', 'Calibrated from 2026 holdout residuals', '#10b981');
-
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
-        ctx.strokeStyle = '#334155';
-        ctx.beginPath(); ctx.roundRect(90, 560, 1740, 180, 12); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#94a3b8'; ctx.font = '700 18px ui-monospace, monospace';
-        ctx.fillText('0–100 CONGESTION INDEX  +  5-YEAR HISTORICAL ANALOGS', 130, 608);
-
-        [
-          { label: '0–27  LOW', color: '#10b981' },
-          { label: '28–51 MODERATE', color: '#f59e0b' },
-          { label: '52–75 HIGH', color: '#f97316' },
-          { label: '76–100 SEVERE', color: '#ef4444' },
-        ].forEach((tier, i) => {
-          const bx = 130 + i * 410;
-          ctx.fillStyle = tier.color; ctx.beginPath(); ctx.roundRect(bx, 638, 370, 54, 8); ctx.fill();
-          ctx.fillStyle = '#07090e'; ctx.font = '800 20px ui-monospace, monospace';
-          ctx.fillText(tier.label, bx + 22, 672);
-        });
-        ctx.restore();
-      }
-      // SCENE 3 (27 - 33s): A-to-B Route Planner
-      else if (appT < 18) {
-        const local = appT - 12;
-        const p = easeOut(local / 0.8);
-        ctx.save();
-        ctx.globalAlpha = p;
-        drawPill(90, 140, '02 / A-TO-B VFR ROUTE PLANNER');
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '800 54px system-ui, sans-serif';
-        ctx.fillText('Deconflict your route in one click.', 90, 255);
-
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
-        ctx.strokeStyle = '#334155';
-        ctx.beginPath(); ctx.roundRect(90, 320, 1740, 330, 14); ctx.fill(); ctx.stroke();
-
-        const prog = clamp(local / 2.2);
-        ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 6;
-        ctx.beginPath(); ctx.moveTo(220, 480); ctx.lineTo(220 + 1460 * prog, 480); ctx.stroke();
-
-        [
-          { x: 220, code: 'EGBP', name: 'Kemble (0 nm)', score: local > 2.6 ? '21 LOW' : '44 MOD', c: local > 2.6 ? '#10b981' : '#f59e0b' },
-          { x: 710, code: 'EGTB', name: 'Booker (43 nm)', score: local > 2.6 ? '25 LOW' : '64 HIGH', c: local > 2.6 ? '#10b981' : '#f97316' },
-          { x: 1190, code: 'BOV-COR', name: 'Bovingdon (54 nm)', score: local > 2.6 ? '24 LOW' : '78 SEVERE', c: local > 2.6 ? '#10b981' : '#ef4444' },
-          { x: 1680, code: 'EGSU', name: 'Duxford (85 nm)', score: local > 2.6 ? '19 LOW' : '51 MOD', c: local > 2.6 ? '#10b981' : '#f59e0b' },
-        ].forEach((n, idx) => {
-          if (prog < idx * 0.25) return;
-          ctx.beginPath(); ctx.arc(n.x, 480, 16, 0, Math.PI * 2); ctx.fillStyle = n.c; ctx.fill();
-          ctx.strokeStyle = '#07090e'; ctx.lineWidth = 4; ctx.stroke();
-          ctx.fillStyle = '#ffffff'; ctx.font = '800 24px ui-monospace, monospace'; ctx.fillText(n.code, n.x - 40, 425);
-          ctx.fillStyle = '#94a3b8'; ctx.font = '400 17px system-ui, sans-serif'; ctx.fillText(n.name, n.x - 58, 450);
-          ctx.fillStyle = n.c; ctx.font = '800 20px ui-monospace, monospace'; ctx.fillText(n.score, n.x - 45, 535);
-        });
-
-        if (local > 2.5) {
-          drawPill(90, 700, 'RECOMMENDATION APPLIED: SHIFT -2H TO 09:00 UTC  →  PEAK DROPS 78 → 25 (LOW)', '#10b981', 'rgba(16, 185, 129, 0.15)', '#34d399');
-        } else {
-          drawPill(90, 700, 'SCANNING ±2H DEPARTURE WINDOWS & ALTITUDE BANDS...', '#f97316', 'rgba(249, 115, 22, 0.15)', '#fb923c');
-        }
-        ctx.restore();
-      }
-      // SCENE 4 (33 - 39s): ML Rigor & Real Data
-      else if (appT < 24) {
-        const local = appT - 18;
-        const p = easeOut(local / 0.8);
-        ctx.save();
-        ctx.globalAlpha = p;
-        drawPill(90, 140, '03 / BUILT ON REAL DATA & ML RIGOR');
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '800 54px system-ui, sans-serif';
-        ctx.fillText('Zero setup. Real validation.', 90, 255);
-
-        drawCard(90, 340, 540, 195, 'OUT-OF-TIME VALIDATION', '2026 Holdout', 'Trained on 2021–2025, tested on 2026', '#22d3ee');
-        drawCard(680, 340, 540, 195, 'BRING YOUR OWN DATA', 'CSV / JSON', 'Upload UK ADS-B, OpenSky or CAA movements', '#10b981');
-        drawCard(1270, 340, 560, 195, 'ZERO-KEY FALLBACKS', 'Built-In Radar', 'Works offline without Google Maps keys', '#38bdf8');
-        drawPill(90, 620, 'FAST START:  npm install  →  npm run dev  →  http://localhost:8080', '#22d3ee', 'rgba(15, 23, 42, 0.95)', '#e2e8f0');
-        ctx.restore();
-      }
-      // SCENE 5 (39 - 45s): Outro
-      else {
-        const local = appT - 24;
-        const p = easeOut(local / 0.9);
-        drawRadar(960, 540, 440, appT, 0.45);
-        ctx.save();
-        ctx.globalAlpha = p;
-        ctx.textAlign = 'center';
-        drawPill(765, 290, 'AERODENSITY UK');
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '800 74px system-ui, sans-serif';
-        ctx.fillText('Fly Smarter.', 960, 445);
-        ctx.fillStyle = '#22d3ee';
-        ctx.fillText('See the Surge Before You Launch.', 960, 535);
-        ctx.fillStyle = '#cbd5e1';
-        ctx.font = '600 26px ui-monospace, monospace';
-        ctx.fillText('github.com/devstar6466-alt/aerodensity-uk', 960, 645);
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = '400 20px system-ui, sans-serif';
-        ctx.fillText('Situational awareness & research only · Open Source', 960, 695);
-        ctx.restore();
-      }
-      drawCinematicOverlay(t);
-    }
-
-    function updateUi() {
-      const pct = clamp(elapsed / DURATION) * 100;
-      progressBar.style.width = `${pct}%`;
-      timeLabel.textContent = `${elapsed.toFixed(1).padStart(4, '0')}s / 45.0s`;
-      playBtn.textContent = playing ? 'Pause' : 'Play';
-      muteBtn.textContent = muted ? 'Unmute' : 'Mute';
-    }
-
-    function tick(ts) {
-      if (lastTs !== null && playing) {
-        elapsed += (ts - lastTs) / 1000;
-        if (elapsed >= DURATION) {
-          elapsed = DURATION;
-          playing = false;
-        }
-      }
-      lastTs = ts;
-      renderScene(elapsed);
-      updateUi();
-      requestAnimationFrame(tick);
-    }
-
-    unmuteBanner.addEventListener('click', () => {
-      ensureAudio();
-      startMusicLoop();
+      btns.forEach((b, i) => b.classList.toggle('active', i === activeIdx));
     });
-
-    playBtn.addEventListener('click', () => {
-      ensureAudio();
-      startMusicLoop();
-      if (elapsed >= DURATION) elapsed = 0;
-      playing = !playing;
+    document.getElementById('copyBtn').addEventListener('click', (e) => {
+      navigator.clipboard.writeText(document.getElementById('ytCopy').textContent);
+      e.currentTarget.textContent = '✓ Copied!';
+      setTimeout(() => { e.currentTarget.textContent = 'Copy YouTube Copy'; }, 1800);
     });
-
-    restartBtn.addEventListener('click', () => {
-      ensureAudio();
-      startMusicLoop();
-      elapsed = 0;
-      playing = true;
-    });
-
-    muteBtn.addEventListener('click', () => {
-      ensureAudio();
-      startMusicLoop();
-      muted = !muted;
-      if (masterGain) masterGain.gain.value = muted ? 0 : 0.42;
-    });
-
-    progressWrap.addEventListener('click', (e) => {
-      ensureAudio();
-      startMusicLoop();
-      const rect = progressWrap.getBoundingClientRect();
-      elapsed = clamp((e.clientX - rect.left) / rect.width) * DURATION;
-      renderScene(elapsed);
-      updateUi();
-    });
-
-    exportBtn.addEventListener('click', () => {
-      if (!canvas.captureStream || typeof MediaRecorder === 'undefined') {
-        alert('MediaRecorder is not supported in this browser.');
-        return;
-      }
-      ensureAudio();
-      startMusicLoop();
-      muted = false;
-      if (masterGain) masterGain.gain.value = 0.42;
-
-      exportBtn.disabled = true;
-      exportBtn.textContent = 'Recording 45s...';
-      elapsed = 0;
-      playing = true;
-
-      const videoStream = canvas.captureStream(30);
-      const combinedStream = new MediaStream([
-        ...videoStream.getVideoTracks(),
-        ...(mediaDest ? mediaDest.stream.getAudioTracks() : []),
-      ]);
-      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
-        ? 'video/webm;codecs=vp9,opus'
-        : 'video/webm';
-      const recorder = new MediaRecorder(combinedStream, { mimeType });
-      const chunks = [];
-      recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
-      recorder.onstop = () => {
-        const blob = new Blob(chunks, { type: mimeType });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'aerodensity-uk-promo-with-music.webm';
-        a.click();
-        URL.revokeObjectURL(url);
-        exportBtn.disabled = false;
-        exportBtn.textContent = 'Export .webm';
-      };
-
-      recorder.start();
-      const checkDone = setInterval(() => {
-        if (!playing && elapsed >= DURATION) {
-          clearInterval(checkDone);
-          recorder.stop();
-        }
-      }, 200);
-    });
-
-    // Unlock audio on any click/tap anywhere on the page
-    const unlockAudio = () => {
-      ensureAudio();
-      startMusicLoop();
-    };
-    document.addEventListener('pointerdown', unlockAudio, { once: true });
-
-    // Try starting audio immediately (shows "Click for Music" pill if browser blocks autoplay)
-    try {
-      ensureAudio();
-      startMusicLoop();
-    } catch (_) {}
-
-    requestAnimationFrame(tick);
   </script>
 </body>
 </html>
