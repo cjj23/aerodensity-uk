@@ -8,10 +8,25 @@ import {
   type CalendarDayStatus,
   type ForecastPolicyMode,
   type HistoricalAnalogSummary,
+  type LiveEventsFeedStatus,
   type SectorHourForecast,
   type UkSector,
 } from '../shared/ukAirspace';
 import { flightCategoryStyle, scoreToHex, scoreToTextClass } from '../utils/congestionColor';
+
+/** Marks an event that came from the live CAA SkyWise feed rather than the curated catalogue. */
+function LiveBadge({ url }: { url?: string }) {
+  const cls = 'font-mono-tabular text-[9px] uppercase px-1 py-0.5 rounded bg-emerald-500/20 text-emerald-300 mr-1.5 align-middle';
+  return url ? (
+    <a href={url} target="_blank" rel="noreferrer" className={`${cls} hover:bg-emerald-500/30`} title="Confirmed by a CAA SkyWise RA(T) notice">
+      Live · CAA
+    </a>
+  ) : (
+    <span className={cls} title="Confirmed by a CAA SkyWise RA(T) notice">
+      Live · CAA
+    </span>
+  );
+}
 
 interface LeftBriefingPanelProps {
   sectors: UkSector[];
@@ -39,6 +54,7 @@ interface LeftBriefingPanelProps {
   calendarStatus?: CalendarDayStatus;
   activeTargetDateEvents?: AirspaceEventInfo[];
   upcomingUkEvents?: AirspaceEventInfo[];
+  liveEventsFeed?: LiveEventsFeedStatus;
   onAddCustomEvent?: (input: {
     title: string;
     type: AirspaceEventType;
@@ -78,6 +94,7 @@ export function LeftBriefingPanel({
   calendarStatus,
   activeTargetDateEvents = [],
   upcomingUkEvents = [],
+  liveEventsFeed,
   onAddCustomEvent,
   onDeleteCustomEvent,
   isUpdatingEvents = false,
@@ -569,6 +586,20 @@ export function LeftBriefingPanel({
                 )}
               </div>
 
+              {/* Live CAA SkyWise RA(T) feed status */}
+              {liveEventsFeed && (
+                <div className="text-[10px] text-slate-500 leading-snug">
+                  <a href={liveEventsFeed.sourceUrl} target="_blank" rel="noreferrer" className="text-emerald-400/90 hover:text-emerald-300">
+                    Live CAA RA(T) feed
+                  </a>
+                  {liveEventsFeed.fetchedAtIso
+                    ? ` · checked ${liveEventsFeed.fetchedAtIso.slice(0, 10)}${liveEventsFeed.status === 'stale' ? ' (last refresh failed)' : ''}`
+                    : ' · not fetched yet'}
+                  {` · ${liveEventsFeed.appliedUpcomingCount} upcoming applied`}
+                  {liveEventsFeed.skippedUpcomingCount > 0 ? `, ${liveEventsFeed.skippedUpcomingCount} ignored (drone-only or no location)` : ''}
+                </div>
+              )}
+
               {/* Calendar Holiday Badges */}
               {(calendarStatus?.isBankHoliday || calendarStatus?.isSchoolHoliday) && (
                 <div className="flex flex-wrap gap-1.5">
@@ -652,6 +683,7 @@ export function LeftBriefingPanel({
                           <span className="font-mono-tabular text-[10px] uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 mr-1.5">
                             {ev.type}
                           </span>
+                          {ev.source === 'caa-skywise' && <LiveBadge url={ev.sourceUrl} />}
                           {ev.title}
                         </div>
                         {ev.isCustom && onDeleteCustomEvent && (
@@ -692,6 +724,7 @@ export function LeftBriefingPanel({
                         <span className="font-mono-tabular text-amber-400 font-semibold mr-1.5">
                           {ev.icaoOrCode ?? ev.region}
                         </span>
+                        {ev.source === 'caa-skywise' && <LiveBadge />}
                         <span>{ev.title}</span>
                       </button>
                       {ev.isCustom && onDeleteCustomEvent ? (
@@ -717,7 +750,8 @@ export function LeftBriefingPanel({
                   {upcomingUkEvents.slice(0, 2).map((ev) => (
                     <div key={ev.id} className="text-[11px] text-slate-300 flex items-center justify-between gap-2">
                       <span className="truncate">
-                        <span className="font-mono-tabular text-cyan-400 mr-1">{ev.icaoOrCode}</span>
+                        <span className="font-mono-tabular text-cyan-400 mr-1">{ev.icaoOrCode ?? ev.region}</span>
+                        {ev.source === 'caa-skywise' && <LiveBadge url={ev.sourceUrl} />}
                         {ev.title}
                       </span>
                       <span className="font-mono-tabular text-slate-500 shrink-0">{ev.startDateIso}</span>

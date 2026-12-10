@@ -18,3 +18,6 @@ Differences from the server version:
 - Map uses the built-in UK vector radar canvas (no Google Maps key).
 - "Download source zip" is not available.
 - Custom events/NOTAMs are saved in the browser's localStorage.
+- Live CAA RA(T) events are baked in at build time (`data/uk_live_events.json`); the
+  Pages site is rebuilt daily to pick up new notices, and the offline file keeps the
+  notices as of its build.

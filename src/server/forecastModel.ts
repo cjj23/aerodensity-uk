@@ -28,6 +28,7 @@ import {
   getRegionalEventIntensity,
   getUkCalendarStatus,
   getUpcomingUkEvents,
+  getLiveEventsFeedStatus,
 } from './ukEventsService.ts';
 import {
   getHistorical5YrWeather,
@@ -1280,9 +1281,12 @@ export async function generateNextDayForecast(config?: Partial<TrainingConfig>, 
           ? gPred
           : (1 - model.ensembleGbdtShare) * rPred + model.ensembleGbdtShare * gPred;
       const sectorMultiplier = 0.62 + 0.48 * sector.baseTrafficWeight + 0.16 * sector.tmaPinchFactor;
-      const directEventDelta = activeEvents
-        .filter((ev) => ev.sectorId === sector.id)
-        .reduce((maxD, ev) => Math.max(maxD, ev.congestionDeltaPts * 0.55), 0);
+      // Local event bump, daylight only (an RA(T) after dark adds no VFR traffic).
+      const directEventDelta = w.isDay
+        ? activeEvents
+            .filter((ev) => ev.sectorId === sector.id)
+            .reduce((maxD, ev) => Math.max(maxD, ev.congestionDeltaPts * 0.55), 0)
+        : 0;
       const weatherGate = w.precipMm >= 2.0 ? 0.35 : w.lowCloudPct >= 85 && w.cloudBaseFt < 1200 ? 0.5 : 1.0;
       const allScore = Math.round(clamp(rawPred * sectorMultiplier + directEventDelta * weatherGate, 1, 99));
 
@@ -1452,6 +1456,7 @@ export async function generateNextDayForecast(config?: Partial<TrainingConfig>, 
     calendarStatus: nationalCalendarStatus,
     activeTargetDateEvents,
     upcomingUkEvents,
+    liveEventsFeed: getLiveEventsFeedStatus(forecast.targetDateIso),
     generatedAtIso: new Date().toISOString(),
     forecastWeatherSource: forecast.source,
     sectors: UK_SECTORS,

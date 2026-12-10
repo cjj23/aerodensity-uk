@@ -658,6 +658,7 @@ export default function App() {
                 calendarStatus={data.calendarStatus}
                 activeTargetDateEvents={data.activeTargetDateEvents}
                 upcomingUkEvents={data.upcomingUkEvents}
+                liveEventsFeed={data.liveEventsFeed}
                 onAddCustomEvent={handleAddCustomEvent}
                 onDeleteCustomEvent={handleDeleteCustomEvent}
                 isUpdatingEvents={isTraining}

@@ -598,6 +598,19 @@ export interface AirspaceEventInfo {
   regionalWeight: number; // 0..1 regional spillover intensity for Ridge feature vector
   summary: string;
   isCustom?: boolean;
+  /** 'caa-skywise' for events taken from the live CAA feed; absent for the curated catalogue. */
+  source?: 'caa-skywise';
+  sourceUrl?: string;
+}
+
+/** Status of the live CAA SkyWise RA(T) feed baked into this build. */
+export interface LiveEventsFeedStatus {
+  source: string;
+  sourceUrl: string;
+  fetchedAtIso: string | null;
+  status: 'ok' | 'stale' | 'never-fetched';
+  appliedUpcomingCount: number;
+  skippedUpcomingCount: number;
 }
 
 export interface CalendarDayStatus {
@@ -736,6 +749,7 @@ export interface ForecastResponse {
   calendarStatus: CalendarDayStatus;
   activeTargetDateEvents: AirspaceEventInfo[];
   upcomingUkEvents: AirspaceEventInfo[];
+  liveEventsFeed?: LiveEventsFeedStatus;
   generatedAtIso: string;
   forecastWeatherSource: 'open-meteo-live' | 'calibrated-fallback';
   sectors: UkSector[];

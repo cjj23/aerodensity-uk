@@ -5,7 +5,10 @@ import {
   type AirspaceEventType,
   type CalendarDayStatus,
   type UkSector,
+  type LiveEventsFeedStatus,
 } from '../shared/ukAirspace.ts';
+import liveSnapshotJson from '../../data/uk_live_events.json';
+import { liveRecordsToAirspaceEvents, type LiveEventsSnapshot } from './liveEvents.ts';
 
 const CUSTOM_EVENTS_CACHE_PATH = '/tmp/uk_aerodensity_custom_events_v1.json';
 
@@ -1179,8 +1182,38 @@ export function deleteCustomAirspaceEvent(eventId: string): boolean {
   return true;
 }
 
+const liveSnapshot = liveSnapshotJson as unknown as LiveEventsSnapshot;
+let liveEventsCache: AirspaceEventInfo[] | null = null;
+
+/** Events from the live CAA SkyWise RA(T) feed, as baked into data/uk_live_events.json at build time. */
+export function getLiveAirspaceEvents(): AirspaceEventInfo[] {
+  if (!liveEventsCache) liveEventsCache = liveRecordsToAirspaceEvents(liveSnapshot.events ?? []);
+  return liveEventsCache;
+}
+
+export function getLiveEventsFeedStatus(fromDateIso: string): LiveEventsFeedStatus {
+  const upcoming = (liveSnapshot.events ?? []).filter((e) => e.endDateIso && e.endDateIso >= fromDateIso);
+  return {
+    source: liveSnapshot.source,
+    sourceUrl: liveSnapshot.sourceUrl,
+    fetchedAtIso: liveSnapshot.fetchedAtIso,
+    status: liveSnapshot.status,
+    appliedUpcomingCount: upcoming.filter((e) => e.applied).length,
+    skippedUpcomingCount: upcoming.filter((e) => !e.applied).length,
+  };
+}
+
+function datesOverlap(a: AirspaceEventInfo, b: AirspaceEventInfo): boolean {
+  return a.startDateIso <= b.endDateIso && b.startDateIso <= a.endDateIso;
+}
+
 export function getAllAirspaceEvents(): AirspaceEventInfo[] {
-  return [...getCustomAirspaceEvents(), ...getAllCuratedEvents(2021, 2027)];
+  const live = getLiveAirspaceEvents();
+  // A live CAA notice at the same sector and dates supersedes the curated (partly rule-guessed) entry.
+  const curated = getAllCuratedEvents(2021, 2027).filter(
+    (c) => !live.some((l) => l.sectorId && l.sectorId === c.sectorId && datesOverlap(l, c))
+  );
+  return [...getCustomAirspaceEvents(), ...live, ...curated];
 }
 
 function getOrBuildRegionalIntensityIndex(): Map<string, number> {

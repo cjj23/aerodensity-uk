@@ -105,6 +105,41 @@ npm run build
 
 ---
 
+## Live events (CAA SkyWise RA(T) feed)
+
+Besides the curated airshow / fly-in / exercise catalogue in `src/server/ukEventsService.ts`, the forecast
+takes **live Restricted Area (Temporary) notices** from the CAA's [SkyWise alerts](https://skywise.caa.co.uk/alerts/)
+(free, no key). These cover airshows, Red Arrows displays, royal helicopter flights and big public events,
+usually announced days to weeks ahead.
+
+- `npm run events:fetch` reads the latest SkyWise RA(T) listings, classifies each notice, finds its place
+  (sector names first, then Open-Meteo's free geocoder, cached in `data/uk_live_events_geocache.json`) and
+  writes `data/uk_live_events.json`. If SkyWise can't be reached it keeps the previous snapshot and marks it
+  stale; it never fails a build.
+- The GitHub Pages workflow runs it before every build and **daily at 05:15 UTC**, so the site and the
+  single-file HTML carry the latest notices. The offline HTML file uses the notices as of its build.
+- Drone-only RA(T)s are ignored. Notices with no single place (Red Arrows multi-site notices, helicopter
+  route corridors) or no specific dates (season-long notices) are listed in the snapshot with the reason
+  but not applied. A live notice at the same sector and dates replaces the curated entry.
+- Events are marked **Live · CAA** in the briefing panel, with a link to the notice.
+- `npm run test:events` checks the parser against saved SkyWise pages in `scripts/fixtures/`.
+
+**How much events move the forecast (measured Dec 2026, be careful quoting it):**
+the learned model gets almost nothing from the event feature. Removing it entirely leaves the 2026 holdout
+unchanged (R² 0.853, RMSE 7.13); the ridge weight on it is slightly negative and it carries under 0.1% of the
+GBDT gain. In 2023–25 training data, residuals on event hours swing from −5.6 to +3.0 points by year, so there
+is no consistent signal at regional resolution. In the 2026 holdout, event hours *do* run above the
+no-event model (+2.1 points for weaker events, +4.1 for strong ones), so a real effect probably exists but
+is too local to learn from regional aggregates.
+
+What you see on the map is therefore a **hand-set local bump**: 0.55 × the event's points at the nearest
+sector (within 45 km), daylight only, cut when it rains hard. Live notices use airshow/display 18 pts
+(about +10 on the map), other ground events 6 pts (+3), helicopter corridors 5 pts. Treat these as
+assumptions to calibrate, not measured effects.
+
+No free, key-less UK NOTAM feed exists (NATS PIB needs registration; the FAA NOTAM API needs a key), so
+military exercises and ordinary NOTAMs still come only from the curated catalogue.
+
 ## Project Status & Progress Summary
 
 ### Day 1 Milestone Summary (`2026-12-08`)

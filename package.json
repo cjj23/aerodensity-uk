@@ -13,7 +13,9 @@
     "harvest:adsb": "tsx scripts/fetch-real-uk-adsb.ts",
     "verify:model": "tsx scripts/verify-model.ts",
     "build:static": "vite build -c standalone/vite.config.ts",
-    "build:single": "STANDALONE_SINGLEFILE=1 vite build -c standalone/vite.config.ts"
+    "build:single": "STANDALONE_SINGLEFILE=1 vite build -c standalone/vite.config.ts",
+    "events:fetch": "tsx scripts/fetch-live-events.ts",
+    "test:events": "tsx scripts/test-live-events.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
