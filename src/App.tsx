@@ -4,6 +4,7 @@ import { BottomTrajectoryTray } from './components/BottomTrajectoryTray';
 import { CorridorBreakdownView } from './components/CorridorBreakdownView';
 import { LeftBriefingPanel } from './components/LeftBriefingPanel';
 import { ModelTrainingView } from './components/ModelTrainingView';
+import { TrafficOutlookPanel } from './components/TrafficOutlookPanel';
 import { UkMapStage } from './components/UkMapStage';
 import type {
   AirspaceEventType,
@@ -678,6 +679,16 @@ export default function App() {
                     selectedSectorId={selectedSectorId}
                     onSelectSector={setSelectedSectorId}
                     focusTrigger={focusTrigger}
+                  />
+                  <TrafficOutlookPanel
+                    sectors={data.sectors}
+                    sectorForecasts={effectiveSectorForecasts}
+                    targetDateIso={data.targetDateIso}
+                    targetDayName={data.targetDayName}
+                    isTargetWeekend={data.isTargetWeekend}
+                    calendarStatus={data.calendarStatus}
+                    activeTargetDateEvents={data.activeTargetDateEvents}
+                    policyMode={policyMode}
                   />
                 </div>
 
