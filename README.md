@@ -105,6 +105,54 @@ npm run build
 
 ---
 
+## Live events (CAA SkyWise RA(T) feed)
+
+Besides the curated airshow / fly-in / exercise catalogue in `src/server/ukEventsService.ts`, the forecast
+takes **live Restricted Area (Temporary) notices** from the CAA's [SkyWise alerts](https://skywise.caa.co.uk/alerts/)
+(free, no key). These cover airshows, Red Arrows displays, royal helicopter flights and big public events,
+usually announced days to weeks ahead.
+
+- `npm run events:fetch` reads the latest SkyWise RA(T) listings, classifies each notice, finds its place
+  (sector names first, then Open-Meteo's free geocoder, cached in `data/uk_live_events_geocache.json`) and
+  writes `data/uk_live_events.json`. If SkyWise can't be reached it keeps the previous snapshot and marks it
+  stale; it never fails a build.
+- The GitHub Pages workflow runs it before every build and **daily at 05:15 UTC**, so the site and the
+  single-file HTML carry the latest notices. The offline HTML file uses the notices as of its build.
+- Live airshow/display notices take the measured airshow effect below; other live notices have no measured
+  effect and are shown for information. Drone-only RA(T)s are ignored. Notices with no single place (Red Arrows multi-site notices, helicopter
+  route corridors) or no specific dates (season-long notices) are listed in the snapshot with the reason
+  but not applied. A live notice at the same sector and dates replaces the curated entry.
+- Events are marked **Live · CAA** in the briefing panel, with a link to the notice.
+- `npm run test:events` checks the parser against saved SkyWise pages in `scripts/fixtures/`.
+
+**How much events move the forecast (measured, Dec 2026).** Event effects come from an event study on
+the raw adsb.lol heatmaps, not from hand-set points (`scripts/event-study/`, results in
+`data/event_impact_study.json`). For each catalogue event day in 2024–26 it counts distinct aircraft below
+5,000 ft and under 165 kt within 3, 5, 10 and 20 nm of the venue (09–17Z), divides by the count in a
+30–50 nm ring (same weather, same receiver coverage), and compares with the same weekday 1–3 weeks either
+side. Median lift, bootstrap 90% interval:
+
+| Event kind (venues measured) | Days | Within 5 nm | Within 20 nm (applied to sector) |
+|---|---|---|---|
+| Helicopter shuttle events (Glastonbury, Silverstone) | 21 | **+73%** (+40..+123) | +9% (−5..+14) |
+| GA fly-ins (Sywell, Popham, Compton Abbas, Kemble) | 51 | +5% (−9..+31) | +8% (−1..+13) |
+| Airshows at airfields (Duxford, Old Warden, Cosford) | 34 | −1% (−9..+15) | +1% (−4..+4) |
+| Big military shows (RIAT, Farnborough) | 25 | −11% (−22..+34) | **−6%** (−12..−3) |
+
+Big events change *where* ADS-B-visible GA flies more than *how much*: helicopter shuttles pile up near the
+venue, large display RA(T)s push GA out of the area, and airshow days look like ordinary summer weekends
+nearby. Sector scores count aircraft within 25 nm, so the forecast applies the 20 nm lift (daylight only,
+reduced in heavy rain or low cloud). Events with no measurement behind them (military exercises, other VIP
+helicopter RA(T)s, live ground-event notices) get no effect. Only user-added "what if" events still use
+points. Caveats: aircraft without ADS-B or MLAT are invisible here, a few catalogue dates are rule-based
+guesses, and 2023 was left out because receiver coverage was much thinner.
+
+The regional model's own event feature learns almost nothing (removing it leaves the 2026 holdout at
+R² 0.853, RMSE 7.13), which is consistent with effects this local.
+
+No free, key-less UK NOTAM feed exists (NATS PIB needs registration; the FAA NOTAM API needs a key), so
+military exercises and ordinary NOTAMs still come only from the curated catalogue.
+
 ## Project Status & Progress Summary
 
 ### Day 1 Milestone Summary (`2026-12-08`)

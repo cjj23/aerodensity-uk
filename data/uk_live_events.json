@@ -1,0 +1,44 @@
+{
+  "source": "CAA SkyWise RA(T) alerts",
+  "sourceUrl": "https://skywise.caa.co.uk/alerts/",
+  "fetchedAtIso": "2026-12-10T22:40:00Z",
+  "status": "ok",
+  "note": "Seeded from SkyWise listing page 1 as read on 10 Dec 2026. The GitHub Pages workflow refreshes it before every build and daily.",
+  "events": [
+    {
+      "reference": "SW2026/443",
+      "url": "https://skywise.caa.co.uk/alerts/restricted-airspace-temporary-birmingham-06-november-19-december-2026-drone-only/",
+      "title": "Restricted Airspace (Temporary) \u2013 Birmingham \u2013 06 November \u2013 19 December 2026 \u2013 DRONE ONLY",
+      "excerpt": "Restriction of Flying Regulations for drone and remotely piloted aircraft systems in Birmingham, West Midlands on every Friday and Saturday between 06 November and 19 December 2026. Details",
+      "publishedIso": "2026-11-02",
+      "kind": "drone-only",
+      "startDateIso": "2026-11-06",
+      "endDateIso": "2026-12-19",
+      "place": "Birmingham, West Midlands",
+      "lat": null,
+      "lng": null,
+      "sectorId": null,
+      "sectorDistanceKm": null,
+      "region": null,
+      "applied": false,
+      "skipReason": "Drone-only restriction: no effect on crewed GA traffic."
+    },
+    {
+      "reference": "SW2026/477",
+      "url": "https://skywise.caa.co.uk/alerts/restricted-airspace-temporary-for-the-winter-solstice-at-stonehenge-wiltshire-21-22-december-2026/",
+      "title": "Restricted Airspace (Temporary) for the Winter Solstice at Stonehenge, Wiltshire \u2013 21-22 December 2026",
+      "excerpt": "Restriction of Flying Regulations for all aircraft in the vicinity of Stonehenge, Wiltshire for the Winter Solstice on 21-22 December 2026. Full Details by NOTAM and in Briefing",
+      "publishedIso": "2026-12-07",
+      "kind": "ground-event",
+      "startDateIso": "2026-12-21",
+      "endDateIso": "2026-12-22",
+      "place": "Stonehenge, Wiltshire",
+      "lat": 51.1789,
+      "lng": -1.8262,
+      "sectorId": "egho",
+      "sectorDistanceKm": 16.1,
+      "region": "South & South West",
+      "applied": true
+    }
+  ]
+}

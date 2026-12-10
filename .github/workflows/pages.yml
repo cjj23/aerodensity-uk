@@ -6,6 +6,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Daily rebuild so newly announced CAA RA(T)s (airshows, displays, restricted areas) reach the site.
+  schedule:
+    - cron: '15 5 * * *'
 
 permissions:
   contents: read
@@ -26,6 +29,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run test:events
+      # Refresh live events from CAA SkyWise. Never blocks a deploy: on failure the committed snapshot is used.
+      - run: npm run events:fetch
+        continue-on-error: true
       - run: npm run build:static
       - run: npm run build:single && cp dist-standalone-single/index.html dist-standalone/AeroDensity-UK.html
       - uses: actions/configure-pages@v5
