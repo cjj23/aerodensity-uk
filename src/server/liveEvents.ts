@@ -226,9 +226,9 @@ export function nearestSector(lat: number, lng: number): { sector: UkSector; dis
 export const LOCAL_SECTOR_RADIUS_KM = 45;
 
 /**
- * Hand-set effect sizes for live events, on the same scale as the curated catalogue.
- * These are assumptions, not learned values: see README "Live events" for how little the
- * historical data supports them.
+ * Type and hours for live events. The traffic effect itself comes from the measured lifts in
+ * eventImpact.ts (displays use the airshow figure; other kinds are unmeasured and get none);
+ * `delta` only fills the legacy congestionDeltaPts field.
  */
 const KIND_EFFECT: Record<Exclude<LiveEventKind, 'drone-only'>, { type: AirspaceEventType; delta: number; weight: number; startHourUtc: number; endHourUtc: number }> = {
   display: { type: 'Airshow', delta: 18, weight: 0.6, startHourUtc: 10, endHourUtc: 17 },

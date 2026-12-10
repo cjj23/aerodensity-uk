@@ -9,6 +9,7 @@ import {
 } from '../shared/ukAirspace.ts';
 import liveSnapshotJson from '../../data/uk_live_events.json';
 import { liveRecordsToAirspaceEvents, type LiveEventsSnapshot } from './liveEvents.ts';
+import { getEventImpact } from './eventImpact.ts';
 
 const CUSTOM_EVENTS_CACHE_PATH = '/tmp/uk_aerodensity_custom_events_v1.json';
 
@@ -1213,7 +1214,24 @@ export function getAllAirspaceEvents(): AirspaceEventInfo[] {
   const curated = getAllCuratedEvents(2021, 2027).filter(
     (c) => !live.some((l) => l.sectorId && l.sectorId === c.sectorId && datesOverlap(l, c))
   );
-  return [...getCustomAirspaceEvents(), ...live, ...curated];
+  return [...getCustomAirspaceEvents(), ...withMeasuredImpact([...live, ...curated])];
+}
+
+let impactCache = new WeakMap<AirspaceEventInfo, AirspaceEventInfo>();
+function withMeasuredImpact(events: AirspaceEventInfo[]): AirspaceEventInfo[] {
+  return events.map((ev) => {
+    const hit = impactCache.get(ev);
+    if (hit) return hit;
+    const imp = getEventImpact(ev);
+    const out: AirspaceEventInfo = {
+      ...ev,
+      measuredSectorLift: imp.cls === 'unmeasured' ? null : imp.sectorLift,
+      measuredCloseInLift: imp.closeInLift,
+      impactLabel: imp.label,
+    };
+    impactCache.set(ev, out);
+    return out;
+  });
 }
 
 function getOrBuildRegionalIntensityIndex(): Map<string, number> {

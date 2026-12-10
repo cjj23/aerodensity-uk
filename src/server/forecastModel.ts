@@ -30,6 +30,7 @@ import {
   getUpcomingUkEvents,
   getLiveEventsFeedStatus,
 } from './ukEventsService.ts';
+import { formatLift } from './eventImpact.ts';
 import {
   getHistorical5YrWeather,
   getRegionBaseWeight,
@@ -1158,7 +1159,13 @@ function buildDrivers(
   for (const ev of activeEvents) {
     if (ev.sectorId === sector.id) {
       drivers.push(
-        `${ev.type}: ${ev.title}${ev.notamRef ? ` (${ev.notamRef})` : ''} — +${ev.congestionDeltaPts} pts local impact`
+        `${ev.type}: ${ev.title}${ev.notamRef ? ` (${ev.notamRef})` : ''} — ` +
+          (ev.isCustom
+            ? `+${ev.congestionDeltaPts} pts (your what-if)`
+            : ev.measuredSectorLift != null
+            ? `measured ${formatLift(ev.measuredSectorLift)} sector traffic` +
+              (ev.measuredCloseInLift != null ? `, ${formatLift(ev.measuredCloseInLift)} within 5 nm` : '')
+            : 'no measured traffic effect')
       );
     } else {
       drivers.push(`Regional ${ev.type}: ${ev.title} corridor spillover`);
@@ -1281,14 +1288,20 @@ export async function generateNextDayForecast(config?: Partial<TrainingConfig>, 
           ? gPred
           : (1 - model.ensembleGbdtShare) * rPred + model.ensembleGbdtShare * gPred;
       const sectorMultiplier = 0.62 + 0.48 * sector.baseTrafficWeight + 0.16 * sector.tmaPinchFactor;
-      // Local event bump, daylight only (an RA(T) after dark adds no VFR traffic).
-      const directEventDelta = w.isDay
-        ? activeEvents
-            .filter((ev) => ev.sectorId === sector.id)
-            .reduce((maxD, ev) => Math.max(maxD, ev.congestionDeltaPts * 0.55), 0)
-        : 0;
+      // Local event effect, daylight only. Catalogue and live events use the lift measured from
+      // adsb.lol heatmaps (src/server/eventImpact.ts); only user-added "what if" events use points.
+      const localEvents = w.isDay ? activeEvents.filter((ev) => ev.sectorId === sector.id) : [];
+      const measuredLift = localEvents.reduce(
+        (best, ev) => (Math.abs(ev.measuredSectorLift ?? 0) > Math.abs(best) ? ev.measuredSectorLift ?? 0 : best),
+        0
+      );
+      const directEventDelta = localEvents
+        .filter((ev) => ev.isCustom)
+        .reduce((maxD, ev) => Math.max(maxD, ev.congestionDeltaPts * 0.55), 0);
       const weatherGate = w.precipMm >= 2.0 ? 0.35 : w.lowCloudPct >= 85 && w.cloudBaseFt < 1200 ? 0.5 : 1.0;
-      const allScore = Math.round(clamp(rawPred * sectorMultiplier + directEventDelta * weatherGate, 1, 99));
+      const allScore = Math.round(
+        clamp(rawPred * sectorMultiplier * (1 + measuredLift * weatherGate) + directEventDelta * weatherGate, 1, 99)
+      );
 
       // Compute dynamic per-sector-hour forecast confidence from ensemble agreement + marginal VFR sensitivity
       const modelSpread = Math.abs(gPred - rPred) * sectorMultiplier;

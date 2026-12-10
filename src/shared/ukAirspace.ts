@@ -601,6 +601,11 @@ export interface AirspaceEventInfo {
   /** 'caa-skywise' for events taken from the live CAA feed; absent for the curated catalogue. */
   source?: 'caa-skywise';
   sourceUrl?: string;
+  /** Measured change in sector traffic for this kind of event (0.08 = +8%); null when unmeasured or custom. */
+  measuredSectorLift?: number | null;
+  /** Measured change within 5 nm of the venue, when known. */
+  measuredCloseInLift?: number | null;
+  impactLabel?: string;
 }
 
 /** Status of the live CAA SkyWise RA(T) feed baked into this build. */

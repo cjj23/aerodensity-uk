@@ -699,7 +699,13 @@ export function LeftBriefingPanel({
                       </div>
                       <div className="text-[11px] font-mono-tabular text-amber-300/90">
                         {ev.notamRef} · {String(ev.startHourUtc).padStart(2, '0')}:00–
-                        {String(ev.endHourUtc).padStart(2, '0')}:00Z (+{ev.congestionDeltaPts} pts)
+                        {String(ev.endHourUtc).padStart(2, '0')}:00Z (
+                        {ev.isCustom
+                          ? `+${ev.congestionDeltaPts} pts what-if`
+                          : ev.measuredSectorLift != null
+                          ? `measured ${ev.measuredSectorLift >= 0 ? '+' : ''}${Math.round(ev.measuredSectorLift * 100)}% sector traffic`
+                          : 'no measured effect'}
+                        )
                       </div>
                       <p className="text-[11px] text-slate-300 leading-relaxed">{ev.summary}</p>
                     </div>
