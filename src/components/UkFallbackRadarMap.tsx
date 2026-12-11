@@ -9,6 +9,7 @@ import {
   volumeIntersectsAltitudeBand,
 } from '../shared/ukAirspace';
 import { findNearestSector, formatLatLngAviation, scoreToHex, scoreToRgb } from '../utils/congestionColor';
+import { drawAirproxRiskCells, type AirproxRiskCell } from '../utils/airproxRisk';
 
 interface UkFallbackRadarMapProps {
   sectors: UkSector[];
@@ -24,6 +25,7 @@ interface UkFallbackRadarMapProps {
   onSelectSector: (sectorId: string) => void;
   focusTrigger?: number;
   fallbackReason?: string;
+  airproxRiskCells?: AirproxRiskCell[];
 }
 
 // Simplified high-accuracy UK & Ireland coastlines (lat, lng) for offline radar fallback
@@ -110,6 +112,7 @@ export function UkFallbackRadarMap({
   onSelectSector,
   focusTrigger = 0,
   fallbackReason,
+  airproxRiskCells,
 }: UkFallbackRadarMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -341,6 +344,10 @@ export function UkFallbackRadarMap({
       }
     }
 
+    if (airproxRiskCells && airproxRiskCells.length > 0) {
+      drawAirproxRiskCells(ctx, airproxRiskCells, (lat, lng) => projectPoint(lat, lng, width, height, zoom, center));
+    }
+
     if (showChokepoints) {
       const ringScale = Math.min(1.6, 0.85 + zoom * 0.15);
       for (const s of sectors) {
@@ -383,7 +390,7 @@ export function UkFallbackRadarMap({
         ctx.restore();
       }
     }
-  }, [size, zoom, center, sectors, sectorForecasts, selectedHourUtc, altitudeBand, showHeatmap, showChokepoints, showLowerAirspace, lowerAirspaceVolumes, selectedSectorId]);
+  }, [size, zoom, center, sectors, sectorForecasts, selectedHourUtc, altitudeBand, showHeatmap, showChokepoints, showLowerAirspace, lowerAirspaceVolumes, selectedSectorId, airproxRiskCells]);
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     e.preventDefault();

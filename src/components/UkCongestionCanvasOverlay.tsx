@@ -9,6 +9,7 @@ import {
   volumeIntersectsAltitudeBand,
 } from '../shared/ukAirspace';
 import { scoreToRgb } from '../utils/congestionColor';
+import { drawAirproxRiskCells, type AirproxRiskCell } from '../utils/airproxRisk';
 
 export interface SectorPointWithScore {
   sector: UkSector;
@@ -26,6 +27,7 @@ interface UkCongestionCanvasOverlayProps {
   showLowerAirspace: boolean;
   lowerAirspaceVolumes: LowerAirspaceVolume[];
   selectedSectorId: string;
+  airproxRiskCells?: AirproxRiskCell[];
 }
 
 // Simplified bounding hull around Great Britain + Northern Ireland to softly mask open sea
@@ -54,6 +56,7 @@ export function UkCongestionCanvasOverlay({
   showLowerAirspace,
   lowerAirspaceVolumes,
   selectedSectorId,
+  airproxRiskCells,
 }: UkCongestionCanvasOverlayProps) {
   const map = useMap();
   const overlayRef = useRef<google.maps.OverlayView | null>(null);
@@ -69,6 +72,7 @@ export function UkCongestionCanvasOverlay({
     showLowerAirspace,
     lowerAirspaceVolumes,
     selectedSectorId,
+    airproxRiskCells,
   });
 
   latestDataRef.current = {
@@ -81,6 +85,7 @@ export function UkCongestionCanvasOverlay({
     showLowerAirspace,
     lowerAirspaceVolumes,
     selectedSectorId,
+    airproxRiskCells,
   };
 
   useEffect(() => {
@@ -142,6 +147,7 @@ export function UkCongestionCanvasOverlay({
           showLowerAirspace: curShowAirspace,
           lowerAirspaceVolumes: curAirspace,
           selectedSectorId: curSelectedId,
+          airproxRiskCells: curRiskCells,
         } = latestDataRef.current;
 
         const zoom = map?.getZoom() ?? 6;
@@ -247,6 +253,13 @@ export function UkCongestionCanvasOverlay({
         }
 
         // Draw subtle TMA chokepoint radar range rings & selected sector reticle
+        if (curRiskCells && curRiskCells.length > 0) {
+          drawAirproxRiskCells(ctx, curRiskCells, (lat, lng) => {
+            const pt = projection.fromLatLngToDivPixel(new google.maps.LatLng(lat, lng));
+            return pt ? { x: (pt.x - left) * scale, y: (pt.y - top) * scale } : { x: -1e4, y: -1e4 };
+          });
+        }
+
         if (curShowChoke) {
           for (const ps of projectedSectors) {
             if (ps.sector.tmaPinchFactor >= 0.78 || ps.sector.id === curSelectedId) {
@@ -332,7 +345,7 @@ export function UkCongestionCanvasOverlay({
 
   useEffect(() => {
     overlayRef.current?.draw();
-  }, [sectors, sectorForecasts, selectedHourUtc, altitudeBand, showHeatmap, showChokepoints, showLowerAirspace, lowerAirspaceVolumes, selectedSectorId]);
+  }, [sectors, sectorForecasts, selectedHourUtc, altitudeBand, showHeatmap, showChokepoints, showLowerAirspace, lowerAirspaceVolumes, selectedSectorId, airproxRiskCells]);
 
   return null;
 }

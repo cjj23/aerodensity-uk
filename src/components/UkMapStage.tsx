@@ -20,6 +20,7 @@ import type {
 import { findNearestSector, formatLatLngAviation, scoreToHex } from '../utils/congestionColor';
 import { UkCongestionCanvasOverlay } from './UkCongestionCanvasOverlay';
 import { UkFallbackRadarMap } from './UkFallbackRadarMap';
+import type { AirproxRiskCell } from '../utils/airproxRisk';
 
 interface UkMapStageProps {
   sectors: UkSector[];
@@ -34,6 +35,7 @@ interface UkMapStageProps {
   selectedSectorId: string;
   onSelectSector: (sectorId: string) => void;
   focusTrigger: number;
+  airproxRiskCells?: AirproxRiskCell[];
 }
 
 const UK_DEFAULT_CENTER = { lat: 53.75, lng: -2.45 };
@@ -52,6 +54,7 @@ function RadarMapInner({
   selectedSectorId,
   onSelectSector,
   focusTrigger,
+  airproxRiskCells,
 }: UkMapStageProps) {
   const apiStatus = useApiLoadingStatus();
   const map = useMap();
@@ -160,6 +163,7 @@ function RadarMapInner({
         selectedSectorId={selectedSectorId}
         onSelectSector={onSelectSector}
         focusTrigger={focusTrigger}
+        airproxRiskCells={airproxRiskCells}
         fallbackReason={mapsErrorReason ?? 'Vector Radar Canvas'}
       />
     );
@@ -197,6 +201,7 @@ function RadarMapInner({
           showLowerAirspace={showLowerAirspace}
           lowerAirspaceVolumes={lowerAirspaceVolumes}
           selectedSectorId={selectedSectorId}
+          airproxRiskCells={airproxRiskCells}
         />
 
         {showAirfields &&
@@ -298,6 +303,7 @@ export function UkMapStage(props: UkMapStageProps) {
         selectedSectorId={props.selectedSectorId}
         onSelectSector={props.onSelectSector}
         focusTrigger={props.focusTrigger}
+        airproxRiskCells={props.airproxRiskCells}
         fallbackReason="Vector Radar Canvas"
       />
     );

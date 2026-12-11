@@ -12,6 +12,7 @@ import {
   type UkSector,
 } from '../shared/ukAirspace';
 import { flightCategoryStyle, scoreToHex, scoreToTextClass } from '../utils/congestionColor';
+import { riskLevelColor, type AirproxRiskLevel, type AirproxRiskSummary } from '../utils/airproxRisk';
 
 interface LeftBriefingPanelProps {
   sectors: UkSector[];
@@ -32,6 +33,9 @@ interface LeftBriefingPanelProps {
   onToggleChokepoints: () => void;
   showLowerAirspace: boolean;
   onToggleLowerAirspace: () => void;
+  showAirproxRisk?: boolean;
+  onToggleAirproxRisk?: () => void;
+  airproxRisk?: AirproxRiskSummary | null;
   onCenterSelectedSector: () => void;
   soundAlertsEnabled?: boolean;
   onToggleSoundAlerts?: () => void;
@@ -71,6 +75,9 @@ export function LeftBriefingPanel({
   onToggleChokepoints,
   showLowerAirspace,
   onToggleLowerAirspace,
+  showAirproxRisk = false,
+  onToggleAirproxRisk,
+  airproxRisk,
   onCenterSelectedSector,
   soundAlertsEnabled = true,
   onToggleSoundAlerts,
@@ -329,7 +336,22 @@ export function LeftBriefingPanel({
             >
               AIP ≤5,000 ft
             </button>
+            {onToggleAirproxRisk && (
+              <button
+                type="button"
+                onClick={onToggleAirproxRisk}
+                className={`col-span-2 px-2 py-1.5 text-xs rounded border transition-colors whitespace-nowrap ${
+                  showAirproxRisk
+                    ? 'bg-orange-950/50 border-orange-600/70 text-orange-200'
+                    : 'bg-[#0E131D] border-slate-800/80 text-slate-500 hover:text-slate-300'
+                }`}
+                title="Expected rate of low-level GA airproxes, from the traffic forecast and UK Airprox Board records 2014-25"
+              >
+                Airprox Risk
+              </button>
+            )}
           </div>
+          {showAirproxRisk && airproxRisk && <AirproxRiskCard risk={airproxRisk} hourUtc={selectedHourUtc} />}
         </div>
 
         {/* Cockpit Aural Traffic Alerts & Audition */}
@@ -865,5 +887,63 @@ export function LeftBriefingPanel({
         </div>
       )}
     </aside>
+  );
+}
+
+const RISK_LEVELS: AirproxRiskLevel[] = ['Moderate', 'High', 'Severe'];
+
+function fmtRate(v: number): string {
+  return v >= 0.995 ? v.toFixed(1) : v >= 0.0995 ? v.toFixed(2) : v.toFixed(3);
+}
+
+function AirproxRiskCard({ risk, hourUtc }: { risk: AirproxRiskSummary; hourUtc: number }) {
+  const vsTypical = risk.typicalDay > 0 ? risk.expectedDay / risk.typicalDay : 1;
+  const vsLabel = vsTypical >= 1.15 ? 'above' : vsTypical <= 0.87 ? 'below' : 'close to';
+  return (
+    <div className="mt-2 rounded border border-orange-900/50 bg-orange-950/15 p-2.5 space-y-2 text-xs">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-slate-300">Expected low-level GA airproxes</span>
+        <span className="font-mono-tabular text-orange-200">{fmtRate(risk.expectedDay)} / day</span>
+      </div>
+      <div className="text-slate-400 leading-snug">
+        {vsLabel === 'close to' ? 'Close to' : `${Math.round(Math.abs(vsTypical - 1) * 100)}% ${vsLabel}`} a typical day this month (
+        {fmtRate(risk.typicalDay)}). At {String(hourUtc).padStart(2, '0')}Z: {fmtRate(risk.expectedThisHour)} per hour UK-wide.
+      </div>
+      {risk.topCells.length > 0 && (
+        <div>
+          <div className="text-slate-400 mb-1">Highest risk at this hour</div>
+          <ul className="space-y-0.5">
+            {risk.topCells.map((c) => (
+              <li key={`${c.lat},${c.lon}`} className="flex items-center justify-between gap-2">
+                <span className="truncate text-slate-200">
+                  near {c.sectorName}{' '}
+                  <span className="font-mono-tabular text-slate-500">
+                    {c.lat.toFixed(1)}N {Math.abs(c.lon).toFixed(1)}
+                    {c.lon < 0 ? 'W' : 'E'}
+                  </span>
+                </span>
+                <span className="font-mono-tabular" style={{ color: riskLevelColor(c.level) }}>
+                  {c.relative.toFixed(1)}× avg
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className="flex items-center gap-2 flex-wrap text-[11px] text-slate-400">
+        {RISK_LEVELS.map((lv) => (
+          <span key={lv} className="flex items-center gap-1">
+            <span className="inline-block w-2.5 h-2.5 rounded-sm" style={{ background: riskLevelColor(lv, 0.6) }} />
+            {lv === 'Moderate' ? '0.5–2×' : lv === 'High' ? '2–5×' : '≥5×'}
+          </span>
+        ))}
+        <span>average cell-hour</span>
+      </div>
+      <p className="text-[11px] text-slate-500 leading-snug">
+        Traffic forecast × local airprox history ({risk.meta.airproxesUsed.toLocaleString()} UK Airprox Board reports,
+        2014–25). Glider airproxes are left out until FLARM traffic is in the model. A relative guide, not a prediction of
+        individual events.
+      </p>
+    </div>
   );
 }
