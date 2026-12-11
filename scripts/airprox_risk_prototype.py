@@ -21,6 +21,7 @@ ap.add_argument("--regional", required=True)
 ap.add_argument("--out", required=True)
 ap.add_argument("--clat", type=float, default=0.3)
 ap.add_argument("--clon", type=float, default=0.45)
+ap.add_argument("--no-glider", action="store_true", help="drop airproxes involving a glider (exposure has no FLARM traffic)")
 ap.add_argument("--ecol", default="slow_mean_ac", help="exposure column: slow_mean_ac (<=120 kt) or ga_mean_ac (<=165 kt)")
 a = ap.parse_args()
 os.makedirs(a.out, exist_ok=True)
@@ -37,6 +38,9 @@ S["airprox_in_grid"] = int(len(X))
 S["airprox_by_risk"] = X.risk.value_counts().to_dict()
 S["airprox_by_mix"] = X.sector_mix.value_counts().to_dict()
 X["glider"] = X.ac_cats.str.contains("S")
+if a.no_glider:
+    S["gliders_dropped"] = int(X.glider.sum())
+    X = X[~X.glider].copy()
 
 # ---------- exposure ----------
 E = pd.read_csv(a.exposure)
