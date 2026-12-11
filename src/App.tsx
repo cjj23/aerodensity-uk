@@ -5,6 +5,7 @@ import { CorridorBreakdownView } from './components/CorridorBreakdownView';
 import { LeftBriefingPanel } from './components/LeftBriefingPanel';
 import { ModelTrainingView } from './components/ModelTrainingView';
 import { UkMapStage } from './components/UkMapStage';
+import { computeAirproxRisk } from './utils/airproxRisk';
 import type {
   AirspaceEventType,
   AltitudeBandId,
@@ -52,6 +53,7 @@ export default function App() {
   const [showAirfields, setShowAirfields] = useState(true);
   const [showChokepoints, setShowChokepoints] = useState(true);
   const [showLowerAirspace, setShowLowerAirspace] = useState(true);
+  const [showAirproxRisk, setShowAirproxRisk] = useState(false);
   const [lowerAirspaceVolumes, setLowerAirspaceVolumes] = useState<LowerAirspaceVolume[]>([]);
   const [isPlaying, setIsPlaying] = useState(false);
 
@@ -175,6 +177,12 @@ export default function App() {
     }, 950);
     return () => clearInterval(timer);
   }, [isPlaying]);
+
+  // Airprox risk uses the expected (not 95th-percentile) forecast, which is what its calibration assumes.
+  const airproxRisk = useMemo(
+    () => (data ? computeAirproxRisk(data.sectors, data.sectorForecasts, selectedHourUtc, data.targetDateIso) : null),
+    [data, selectedHourUtc]
+  );
 
   const effectiveSectorForecasts = useMemo<Record<string, SectorHourForecast[]>>(() => {
     if (!data) return {};
@@ -651,6 +659,9 @@ export default function App() {
                 onToggleChokepoints={() => setShowChokepoints((v) => !v)}
                 showLowerAirspace={showLowerAirspace}
                 onToggleLowerAirspace={() => setShowLowerAirspace((v) => !v)}
+                showAirproxRisk={showAirproxRisk}
+                onToggleAirproxRisk={() => setShowAirproxRisk((v) => !v)}
+                airproxRisk={airproxRisk}
                 onCenterSelectedSector={handleCenterSelectedSector}
                 soundAlertsEnabled={soundAlertsEnabled}
                 onToggleSoundAlerts={handleToggleSoundAlerts}
@@ -678,6 +689,7 @@ export default function App() {
                     selectedSectorId={selectedSectorId}
                     onSelectSector={setSelectedSectorId}
                     focusTrigger={focusTrigger}
+                    airproxRiskCells={showAirproxRisk ? airproxRisk?.cells : undefined}
                   />
                 </div>
 
