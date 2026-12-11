@@ -128,7 +128,7 @@ export function ModelTrainingView({
             </p>
           </div>
           <div className="text-xs font-mono-tabular text-slate-400">
-            Last trained {new Date(metrics.trainedAtIso).toUTCString()}
+            {metrics.pretrained ? 'Pre-trained model, built' : 'Last trained'} {new Date(metrics.trainedAtIso).toUTCString()}
           </div>
         </div>
 

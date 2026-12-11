@@ -724,6 +724,8 @@ export interface ModelMetrics {
   adsbDataset: AdsbDatasetSummary | null;
   uncertainty: UncertaintyCalibration;
   trainedAtIso: string;
+  /** True when the weights were loaded from the pre-trained model shipped with the app. */
+  pretrained?: boolean;
   featureWeights: FeatureWeightInfo[];
   validationCurve: ValidationCurvePoint[];
   scatterSample: HistoricalScatterPoint[];

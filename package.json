@@ -12,6 +12,7 @@
     "lint": "tsc --noEmit",
     "harvest:adsb": "tsx scripts/fetch-real-uk-adsb.ts",
     "verify:model": "tsx scripts/verify-model.ts",
+    "train:model": "tsx scripts/train-model.ts",
     "build:static": "vite build -c standalone/vite.config.ts",
     "build:single": "STANDALONE_SINGLEFILE=1 vite build -c standalone/vite.config.ts"
   },
