@@ -2,10 +2,12 @@
 // Bundled data files are served from memory; writes to /tmp go to localStorage.
 import adsbCsv from '../../data/uk_adsb_empirical_2023_2026.csv?raw';
 import airspaceJson from '../../data/uk_lower_airspace_5000ft.json?raw';
+import pretrainedModelJson from '../../data/pretrained_model.json?raw';
 
 const BUNDLED: Record<string, string> = {
   'data/uk_adsb_empirical_2023_2026.csv': adsbCsv,
   'data/uk_lower_airspace_5000ft.json': airspaceJson,
+  'data/pretrained_model.json': pretrainedModelJson,
 };
 
 function bundled(p: string): string | undefined {

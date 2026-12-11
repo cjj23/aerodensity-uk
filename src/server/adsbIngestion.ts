@@ -236,6 +236,34 @@ function toFiniteNumber(val: unknown): number | null {
   return null;
 }
 
+export const BUNDLED_ADSB_DATASET_NAME = 'uk_adsb_empirical_2023_2026.csv (adsb.lol 2023–2026)';
+
+/** Identifies a dataset for model caching. The bundled one is the same on every load. */
+export function adsbDatasetStamp(ds: StoredAdsbDataset): string {
+  return ds.datasetName === BUNDLED_ADSB_DATASET_NAME ? `${ds.datasetName}|bundled` : `${ds.datasetName}|${ds.uploadedAtIso}`;
+}
+
+/**
+ * Name and stamp of the dataset getActiveAdsbDataset() would return, without parsing
+ * the 4 MB bundled CSV when nothing else has loaded it yet (lets a pre-trained model start instantly).
+ */
+export function peekActiveAdsbDataset(): { name: string; stamp: string } | null {
+  if (forceSimulatedMode) return null;
+  if (inMemoryAdsbDataset === undefined) {
+    let hasCustom = false;
+    try {
+      hasCustom = fs.existsSync(CUSTOM_ADSB_CACHE_PATH);
+    } catch {
+      hasCustom = false;
+    }
+    if (!hasCustom && resolveBundledAdsbCsvPath()) {
+      return { name: BUNDLED_ADSB_DATASET_NAME, stamp: `${BUNDLED_ADSB_DATASET_NAME}|bundled` };
+    }
+  }
+  const ds = getActiveAdsbDataset();
+  return ds ? { name: ds.datasetName, stamp: adsbDatasetStamp(ds) } : null;
+}
+
 export function getActiveAdsbDataset(): StoredAdsbDataset | null {
   if (forceSimulatedMode) {
     return null;
@@ -258,7 +286,7 @@ export function getActiveAdsbDataset(): StoredAdsbDataset | null {
     const bundledPath = resolveBundledAdsbCsvPath();
     if (bundledPath) {
       const rawCsv = fs.readFileSync(bundledPath, 'utf8');
-      const bundled = buildDatasetFromContent('uk_adsb_empirical_2023_2026.csv (adsb.lol 2023–2026)', rawCsv);
+      const bundled = buildDatasetFromContent(BUNDLED_ADSB_DATASET_NAME, rawCsv);
       inMemoryAdsbDataset = bundled;
       return bundled;
     }
