@@ -6,6 +6,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Weekly rebuild so the shipped pre-trained model keeps up with recent weather (Mondays 04:00 UTC).
+  schedule:
+    - cron: '0 4 * * 1'
 
 permissions:
   contents: read
@@ -26,6 +29,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Train the forecast model once here and ship its weights, so visitors don't train it in their browser.
+      - run: npm run train:model
       - run: npm run build:static
       - run: npm run build:single && cp dist-standalone-single/index.html dist-standalone/AeroDensity-UK.html
       - uses: actions/configure-pages@v5

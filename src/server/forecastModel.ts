@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type {
   AdsbDatasetSummary,
   AirspaceEventInfo,
@@ -21,7 +24,7 @@ import type {
   ValidationCurvePoint,
 } from '../shared/ukAirspace.ts';
 import { UK_SECTORS } from '../shared/ukAirspace.ts';
-import { getActiveAdsbDataset, lookupEmpiricalAdsbTarget } from './adsbIngestion.ts';
+import { getActiveAdsbDataset, lookupEmpiricalAdsbTarget, peekActiveAdsbDataset } from './adsbIngestion.ts';
 import {
   getCustomAirspaceEvents,
   getEventsForDateAndHour,
@@ -94,6 +97,133 @@ interface TrainedModelArtifact {
 }
 
 let cachedModelArtifact: TrainedModelArtifact | null = null;
+
+// ---------------------------------------------------------------------------
+// Pre-trained model shipped with the app (data/pretrained_model.json).
+// `npm run train:model` trains the default configuration once (the Pages deploy
+// does this on every build) and saves the weights, so visitors load them
+// instantly instead of training in the browser. Any other setting, an uploaded
+// dataset or a custom event still trains a fresh model locally.
+// ---------------------------------------------------------------------------
+
+export const PRETRAINED_MODEL_SCHEMA_VERSION = 1;
+export const PRETRAINED_MODEL_FILE = 'data/pretrained_model.json';
+
+// Trees are stored compactly: a leaf is [value], a split is [featureIdx, threshold, left, right].
+type PackedTreeNode = [number] | [number, number, number, number];
+
+export interface PretrainedModelFile {
+  schemaVersion: number;
+  featureKeys: string[];
+  adsbDatasetName: string | null;
+  artifact: Omit<TrainedModelArtifact, 'adsbUploadedAtIso' | 'customEventsStamp' | 'gbdt'> & {
+    gbdt: Omit<TrainedGbdtModel, 'trees'> & { trees: PackedTreeNode[][] };
+  };
+}
+
+function packTrees(trees: GbdtTreeNode[][]): PackedTreeNode[][] {
+  return trees.map((tree) =>
+    tree.map((n): PackedTreeNode => (n.isLeaf ? [n.value] : [n.featureIdx, n.threshold, n.left, n.right]))
+  );
+}
+
+function unpackTrees(trees: PackedTreeNode[][]): GbdtTreeNode[][] {
+  return trees.map((tree) =>
+    tree.map((n) =>
+      n.length === 1
+        ? { isLeaf: true, value: n[0], featureIdx: -1, threshold: 0, left: -1, right: -1 }
+        : { isLeaf: false, value: 0, featureIdx: n[0], threshold: n[1], left: n[2], right: n[3] }
+    )
+  );
+}
+
+const __forecastModelDir = path.dirname(fileURLToPath(import.meta.url));
+let pretrainedFileCache: PretrainedModelFile | null | undefined;
+
+export function defaultTrainingConfig(config?: Partial<TrainingConfig>): Required<TrainingConfig> {
+  const modelType: ModelArchitecture =
+    config?.modelType === 'ridge' || config?.modelType === 'gbdt' || config?.modelType === 'ensemble'
+      ? config.modelType
+      : 'ensemble';
+  return {
+    modelType,
+    trainingYears: clamp(Math.round(config?.trainingYears ?? 4), 1, 4),
+    ridgeAlpha: clamp(config?.ridgeAlpha ?? 3.5, 0.1, 25),
+    peakSurgeWeight: Number(clamp(config?.peakSurgeWeight ?? 1.5, 1.0, 3.5).toFixed(1)),
+    includeWeekendInteraction: config?.includeWeekendInteraction ?? true,
+  };
+}
+
+function sameConfig(a: Required<TrainingConfig>, b: Required<TrainingConfig>): boolean {
+  return (
+    a.modelType === b.modelType &&
+    a.trainingYears === b.trainingYears &&
+    a.ridgeAlpha === b.ridgeAlpha &&
+    a.peakSurgeWeight === b.peakSurgeWeight &&
+    a.includeWeekendInteraction === b.includeWeekendInteraction
+  );
+}
+
+function readPretrainedModelFile(): PretrainedModelFile | null {
+  if (pretrainedFileCache !== undefined) return pretrainedFileCache;
+  pretrainedFileCache = null;
+  const candidates = [
+    path.resolve(__forecastModelDir, '../..', PRETRAINED_MODEL_FILE),
+    path.resolve(__forecastModelDir, PRETRAINED_MODEL_FILE),
+    path.resolve(process.cwd(), PRETRAINED_MODEL_FILE),
+  ];
+  for (const p of candidates) {
+    try {
+      if (!fs.existsSync(p)) continue;
+      const parsed = JSON.parse(fs.readFileSync(p, 'utf8')) as PretrainedModelFile;
+      const keys = FEATURE_CATALOG.map((f) => f.key);
+      const compatible =
+        parsed?.schemaVersion === PRETRAINED_MODEL_SCHEMA_VERSION &&
+        Array.isArray(parsed.featureKeys) &&
+        parsed.featureKeys.join('|') === keys.join('|') &&
+        parsed.artifact?.weights?.length === keys.length;
+      if (!compatible) {
+        console.warn('Pre-trained model file does not match this version of the model; training locally instead.');
+        return null;
+      }
+      pretrainedFileCache = parsed;
+      return parsed;
+    } catch (err) {
+      console.warn('Could not read pre-trained model file; training locally instead.', err);
+      return null;
+    }
+  }
+  return null;
+}
+
+/** Packs a trained artifact for data/pretrained_model.json. */
+export function toPretrainedModelFile(artifact: TrainedModelArtifact): PretrainedModelFile {
+  const { adsbUploadedAtIso: _a, customEventsStamp: _c, gbdt, ...rest } = artifact;
+  return {
+    schemaVersion: PRETRAINED_MODEL_SCHEMA_VERSION,
+    featureKeys: FEATURE_CATALOG.map((f) => f.key),
+    adsbDatasetName: artifact.metrics.adsbDataset?.datasetName ?? null,
+    artifact: { ...rest, gbdt: { ...gbdt, trees: packTrees(gbdt.trees) } },
+  };
+}
+
+function loadPretrainedModel(
+  config: Required<TrainingConfig>,
+  activeAdsbName: string | null,
+  activeAdsbStamp: string,
+  customEventsStamp: string
+): TrainedModelArtifact | null {
+  if (customEventsStamp !== '[]') return null;
+  const file = readPretrainedModelFile();
+  if (!file || file.adsbDatasetName !== activeAdsbName || !sameConfig(file.artifact.config, config)) return null;
+  return {
+    ...file.artifact,
+    gbdt: { ...file.artifact.gbdt, trees: unpackTrees(file.artifact.gbdt.trees) },
+    adsbUploadedAtIso: activeAdsbStamp,
+    customEventsStamp,
+    metrics: { ...file.artifact.metrics, pretrained: true },
+  };
+}
 
 function computeQuantile(sortedValues: number[], q: number): number {
   if (sortedValues.length === 0) return 0;
@@ -765,21 +895,11 @@ function evaluateHoldoutPredictions(
 }
 
 export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRetrain = false): Promise<TrainedModelArtifact> {
-  const effectiveModelType: ModelArchitecture =
-    config?.modelType === 'ridge' || config?.modelType === 'gbdt' || config?.modelType === 'ensemble'
-      ? config.modelType
-      : 'ensemble';
-  const effectivePeakWeight = Number(clamp(config?.peakSurgeWeight ?? 1.5, 1.0, 3.5).toFixed(1));
-  const effectiveConfig: Required<TrainingConfig> = {
-    modelType: effectiveModelType,
-    trainingYears: clamp(Math.round(config?.trainingYears ?? 4), 1, 4),
-    ridgeAlpha: clamp(config?.ridgeAlpha ?? 3.5, 0.1, 25),
-    peakSurgeWeight: effectivePeakWeight,
-    includeWeekendInteraction: config?.includeWeekendInteraction ?? true,
-  };
+  const effectiveConfig = defaultTrainingConfig(config);
+  const effectiveModelType = effectiveConfig.modelType;
 
-  const activeAdsb = getActiveAdsbDataset();
-  const activeAdsbStamp = activeAdsb ? `${activeAdsb.datasetName}|${activeAdsb.uploadedAtIso}` : 'simulated';
+  const adsbPeek = peekActiveAdsbDataset();
+  const activeAdsbStamp = adsbPeek ? adsbPeek.stamp : 'simulated';
   const customEventsStamp = JSON.stringify(getCustomAirspaceEvents().map((e) => e.id));
 
   if (
@@ -796,6 +916,20 @@ export async function trainOrGetModel(config?: Partial<TrainingConfig>, forceRet
     return cachedModelArtifact;
   }
 
+  if (!forceRetrain) {
+    const pretrained = loadPretrainedModel(
+      effectiveConfig,
+      adsbPeek?.name ?? null,
+      activeAdsbStamp,
+      customEventsStamp
+    );
+    if (pretrained) {
+      cachedModelArtifact = pretrained;
+      return pretrained;
+    }
+  }
+
+  const activeAdsb = getActiveAdsbDataset();
   const archive = await getHistorical5YrWeather();
   const validationYear = Number(archive.endDate.slice(0, 4));
   const validationSplitDate = `${validationYear}-01-01`;

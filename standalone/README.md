@@ -11,6 +11,14 @@ swapped for small shims in `shims/` (bundled data files are served from memory;
 - `npm run build:static` → `dist-standalone/`, the GitHub Pages site
   (deployed by `.github/workflows/pages.yml`).
 
+Pre-trained model: the forecast model is trained once by `npm run train:model`
+(the Pages workflow runs it on every deploy and weekly) and its weights are
+saved to `data/pretrained_model.json` (~120 KB), which is bundled into the page.
+Visitors load those weights instead of training in their browser, so the first
+forecast appears straight away and everyone sees the same model. "Retrain
+Model", other calibration settings, an uploaded dataset or a custom event still
+train a fresh model locally.
+
 Differences from the server version:
 - Weather comes from Open-Meteo directly in the browser when online; offline it
   uses the calibrated weather baseline, so the forecast still renders.
