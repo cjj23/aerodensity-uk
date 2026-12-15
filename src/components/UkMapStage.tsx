@@ -36,6 +36,7 @@ interface UkMapStageProps {
   onSelectSector: (sectorId: string) => void;
   focusTrigger: number;
   airproxRiskCells?: AirproxRiskCell[];
+  lightMap?: boolean;
 }
 
 const UK_DEFAULT_CENTER = { lat: 53.75, lng: -2.45 };
@@ -55,6 +56,7 @@ function RadarMapInner({
   onSelectSector,
   focusTrigger,
   airproxRiskCells,
+  lightMap = false,
 }: UkMapStageProps) {
   const apiStatus = useApiLoadingStatus();
   const map = useMap();
@@ -164,6 +166,7 @@ function RadarMapInner({
         onSelectSector={onSelectSector}
         focusTrigger={focusTrigger}
         airproxRiskCells={airproxRiskCells}
+        lightMap={lightMap}
         fallbackReason={mapsErrorReason ?? 'Vector Radar Canvas'}
       />
     );
@@ -182,7 +185,7 @@ function RadarMapInner({
         minZoom={5}
         maxZoom={12}
         mapId="DEMO_MAP_ID"
-        colorScheme={ColorScheme.DARK}
+        colorScheme={lightMap ? ColorScheme.LIGHT : ColorScheme.DARK}
         gestureHandling="greedy"
         disableDefaultUI
         onCameraChanged={handleCameraChange}
@@ -202,6 +205,7 @@ function RadarMapInner({
           lowerAirspaceVolumes={lowerAirspaceVolumes}
           selectedSectorId={selectedSectorId}
           airproxRiskCells={airproxRiskCells}
+          lightMap={lightMap}
         />
 
         {showAirfields &&
@@ -304,6 +308,7 @@ export function UkMapStage(props: UkMapStageProps) {
         onSelectSector={props.onSelectSector}
         focusTrigger={props.focusTrigger}
         airproxRiskCells={props.airproxRiskCells}
+        lightMap={props.lightMap}
         fallbackReason="Vector Radar Canvas"
       />
     );

@@ -26,6 +26,7 @@ interface UkFallbackRadarMapProps {
   focusTrigger?: number;
   fallbackReason?: string;
   airproxRiskCells?: AirproxRiskCell[];
+  lightMap?: boolean;
 }
 
 // Simplified high-accuracy UK & Ireland coastlines (lat, lng) for offline radar fallback
@@ -113,6 +114,7 @@ export function UkFallbackRadarMap({
   focusTrigger = 0,
   fallbackReason,
   airproxRiskCells,
+  lightMap = false,
 }: UkFallbackRadarMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -201,12 +203,17 @@ export function UkFallbackRadarMap({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    ctx.fillStyle = '#07090E';
+    // Dark radar or light chart-style palette for sea, land, coast and graticule
+    const palette = lightMap
+      ? { sea: '#DCE8F2', land: '#F7F5EE', coast: '#8DA2B8', grid: 'rgba(100, 116, 139, 0.28)' }
+      : { sea: '#07090E', land: '#0E1522', coast: '#263449', grid: 'rgba(30, 41, 59, 0.55)' };
+
+    ctx.fillStyle = palette.sea;
     ctx.fillRect(0, 0, width, height);
 
     // Subtle lat/lon radar graticule (finer 1° grid when zoomed in)
     const gridStep = zoom >= 2.5 ? 1 : 2;
-    ctx.strokeStyle = 'rgba(30, 41, 59, 0.55)';
+    ctx.strokeStyle = palette.grid;
     ctx.lineWidth = 1;
     for (let lat = 49; lat <= 60; lat += gridStep) {
       const a = projectPoint(lat, -10, width, height, zoom, center);
@@ -240,8 +247,8 @@ export function UkFallbackRadarMap({
       ctx.stroke();
     };
 
-    drawPoly(GB_COASTLINE, '#0E1522', '#263449');
-    drawPoly(NI_COASTLINE, '#0E1522', '#263449');
+    drawPoly(GB_COASTLINE, palette.land, palette.coast);
+    drawPoly(NI_COASTLINE, palette.land, palette.coast);
 
     const activeAirspace =
       showLowerAirspace && lowerAirspaceVolumes.length > 0
@@ -251,7 +258,7 @@ export function UkFallbackRadarMap({
     // Subtle airspace polygon fills beneath the traffic heatmap
     if (activeAirspace.length > 0) {
       for (const vol of activeAirspace) {
-        const style = getLowerAirspaceStyle(vol.type);
+        const style = getLowerAirspaceStyle(vol.type, lightMap);
         for (const ring of vol.rings) {
           if (ring.length < 3) continue;
           ctx.beginPath();
@@ -369,7 +376,7 @@ export function UkFallbackRadarMap({
     // Crisp UK AIP <= 5,000 ft airspace boundaries drawn above heatmap so edges stay legible
     if (activeAirspace.length > 0) {
       for (const vol of activeAirspace) {
-        const style = getLowerAirspaceStyle(vol.type);
+        const style = getLowerAirspaceStyle(vol.type, lightMap);
         ctx.save();
         ctx.strokeStyle = style.stroke;
         ctx.lineWidth = style.lineWidth;
@@ -390,7 +397,7 @@ export function UkFallbackRadarMap({
         ctx.restore();
       }
     }
-  }, [size, zoom, center, sectors, sectorForecasts, selectedHourUtc, altitudeBand, showHeatmap, showChokepoints, showLowerAirspace, lowerAirspaceVolumes, selectedSectorId, airproxRiskCells]);
+  }, [size, zoom, center, sectors, sectorForecasts, selectedHourUtc, altitudeBand, showHeatmap, showChokepoints, showLowerAirspace, lowerAirspaceVolumes, selectedSectorId, airproxRiskCells, lightMap]);
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -468,7 +475,7 @@ export function UkFallbackRadarMap({
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
       onDoubleClick={handleDoubleClick}
-      className={`absolute inset-0 bg-[#07090E] overflow-hidden select-none touch-none ${
+      className={`absolute inset-0 ${lightMap ? 'bg-[#DCE8F2]' : 'bg-[#07090E]'} overflow-hidden select-none touch-none ${
         isDragging ? 'cursor-grabbing' : 'cursor-crosshair'
       }`}
     >
@@ -502,8 +509,14 @@ export function UkFallbackRadarMap({
               />
               {showLabel && (
                 <span
-                  className={`mt-1 block px-1 py-0.5 text-[10px] font-mono-tabular leading-none rounded bg-[#07090E]/90 border ${
-                    isSelected ? 'border-cyan-500 text-cyan-200' : 'border-slate-800 text-slate-300'
+                  className={`mt-1 block px-1 py-0.5 text-[10px] font-mono-tabular leading-none rounded border ${
+                    lightMap
+                      ? isSelected
+                        ? 'bg-white/95 border-cyan-600 text-cyan-800'
+                        : 'bg-white/90 border-slate-300 text-slate-700'
+                      : isSelected
+                        ? 'bg-[#07090E]/90 border-cyan-500 text-cyan-200'
+                        : 'bg-[#07090E]/90 border-slate-800 text-slate-300'
                   } whitespace-nowrap`}
                 >
                   {zoom >= 2.0 || isSelected ? `${sector.icaoOrCode} · ${score}` : sector.icaoOrCode}
@@ -523,23 +536,23 @@ export function UkFallbackRadarMap({
       </div>
 
       {showLowerAirspace && lowerAirspaceVolumes.length > 0 && (
-        <div className="absolute bottom-3 left-3 px-2.5 py-1.5 bg-[#0E131D]/90 border border-slate-800 rounded text-[11px] text-slate-300 flex flex-wrap items-center gap-x-3 gap-y-1 pointer-events-none">
-          <span className="text-slate-400 font-medium">AIP ≤5,000 ft + MATZ:</span>
-          <span className="inline-flex items-center gap-1">
-            <span className="w-2.5 h-0.5 bg-sky-400 inline-block" /> CTR/CTA/TMA
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="w-2.5 h-0.5 bg-slate-100 inline-block" /> MATZ
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="w-2.5 h-0.5 bg-rose-400 inline-block" /> Danger/Prohib
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="w-2.5 h-0.5 bg-orange-400 inline-block" /> Restricted
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="w-2.5 h-0.5 bg-violet-400 inline-block" /> TMZ/RMZ/Other
-          </span>
+        <div
+          className={`absolute bottom-3 left-3 px-2.5 py-1.5 border rounded text-[11px] flex flex-wrap items-center gap-x-3 gap-y-1 pointer-events-none ${
+            lightMap ? 'bg-white/90 border-slate-300 text-slate-700' : 'bg-[#0E131D]/90 border-slate-800 text-slate-300'
+          }`}
+        >
+          <span className={`font-medium ${lightMap ? 'text-slate-500' : 'text-slate-400'}`}>AIP ≤5,000 ft + MATZ:</span>
+          {[
+            { label: 'CTR/CTA/TMA', dark: 'bg-sky-400', light: 'bg-sky-700' },
+            { label: 'MATZ', dark: 'bg-slate-100', light: 'bg-slate-900' },
+            { label: 'Danger/Prohib', dark: 'bg-rose-400', light: 'bg-rose-600' },
+            { label: 'Restricted', dark: 'bg-orange-400', light: 'bg-orange-700' },
+            { label: 'TMZ/RMZ/Other', dark: 'bg-violet-400', light: 'bg-violet-700' },
+          ].map((item) => (
+            <span key={item.label} className="inline-flex items-center gap-1">
+              <span className={`w-2.5 h-0.5 inline-block ${lightMap ? item.light : item.dark}`} /> {item.label}
+            </span>
+          ))}
         </div>
       )}
 
