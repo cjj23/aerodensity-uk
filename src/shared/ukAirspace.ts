@@ -790,7 +790,8 @@ export type LowerAirspaceType =
   | 'DANGER'
   | 'PROHIBITED'
   | 'RESTRICTED'
-  | 'D_OTHER';
+  | 'D_OTHER'
+  | 'MATZ';
 
 export interface LowerAirspaceVolume {
   name: string;
@@ -838,6 +839,15 @@ export function getLowerAirspaceStyle(type: LowerAirspaceType): {
       fill: 'rgba(244, 63, 94, 0.08)',
       dashed: false,
       lineWidth: 1.1,
+    };
+  }
+  if (type === 'MATZ') {
+    // Military Aerodrome Traffic Zones: near-white, solid, so they stand apart from civil airspace and the green-red heat field
+    return {
+      stroke: 'rgba(241, 245, 249, 0.85)',
+      fill: 'rgba(241, 245, 249, 0.06)',
+      dashed: false,
+      lineWidth: 1.4,
     };
   }
   if (type === 'RESTRICTED') {

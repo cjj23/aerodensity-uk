@@ -524,9 +524,12 @@ export function UkFallbackRadarMap({
 
       {showLowerAirspace && lowerAirspaceVolumes.length > 0 && (
         <div className="absolute bottom-3 left-3 px-2.5 py-1.5 bg-[#0E131D]/90 border border-slate-800 rounded text-[11px] text-slate-300 flex flex-wrap items-center gap-x-3 gap-y-1 pointer-events-none">
-          <span className="text-slate-400 font-medium">AIP ≤5,000 ft:</span>
+          <span className="text-slate-400 font-medium">AIP ≤5,000 ft + MATZ:</span>
           <span className="inline-flex items-center gap-1">
             <span className="w-2.5 h-0.5 bg-sky-400 inline-block" /> CTR/CTA/TMA
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2.5 h-0.5 bg-slate-100 inline-block" /> MATZ
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="w-2.5 h-0.5 bg-rose-400 inline-block" /> Danger/Prohib

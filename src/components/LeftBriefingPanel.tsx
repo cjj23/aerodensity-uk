@@ -332,7 +332,7 @@ export function LeftBriefingPanel({
                   ? 'bg-sky-950/60 border-sky-600/70 text-sky-200'
                   : 'bg-[#0E131D] border-slate-800/80 text-slate-500 hover:text-slate-300'
               }`}
-              title="Toggle UK AIP airspace boundaries at or below 5,000 ft"
+              title="Toggle UK AIP airspace boundaries at or below 5,000 ft, including military MATZs"
             >
               AIP ≤5,000 ft
             </button>
