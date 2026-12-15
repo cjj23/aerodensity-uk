@@ -28,6 +28,7 @@ interface UkCongestionCanvasOverlayProps {
   lowerAirspaceVolumes: LowerAirspaceVolume[];
   selectedSectorId: string;
   airproxRiskCells?: AirproxRiskCell[];
+  lightMap?: boolean;
 }
 
 // Simplified bounding hull around Great Britain + Northern Ireland to softly mask open sea
@@ -57,6 +58,7 @@ export function UkCongestionCanvasOverlay({
   lowerAirspaceVolumes,
   selectedSectorId,
   airproxRiskCells,
+  lightMap = false,
 }: UkCongestionCanvasOverlayProps) {
   const map = useMap();
   const overlayRef = useRef<google.maps.OverlayView | null>(null);
@@ -73,6 +75,7 @@ export function UkCongestionCanvasOverlay({
     lowerAirspaceVolumes,
     selectedSectorId,
     airproxRiskCells,
+    lightMap,
   });
 
   latestDataRef.current = {
@@ -86,6 +89,7 @@ export function UkCongestionCanvasOverlay({
     lowerAirspaceVolumes,
     selectedSectorId,
     airproxRiskCells,
+    lightMap,
   };
 
   useEffect(() => {
@@ -148,6 +152,7 @@ export function UkCongestionCanvasOverlay({
           lowerAirspaceVolumes: curAirspace,
           selectedSectorId: curSelectedId,
           airproxRiskCells: curRiskCells,
+          lightMap: curLightMap,
         } = latestDataRef.current;
 
         const zoom = map?.getZoom() ?? 6;
@@ -281,7 +286,7 @@ export function UkCongestionCanvasOverlay({
         if (curShowAirspace && curAirspace.length > 0) {
           for (const vol of curAirspace) {
             if (!volumeIntersectsAltitudeBand(vol, curBand)) continue;
-            const style = getLowerAirspaceStyle(vol.type);
+            const style = getLowerAirspaceStyle(vol.type, curLightMap);
             ctx.save();
             ctx.strokeStyle = style.stroke;
             ctx.fillStyle = style.fill;
@@ -345,7 +350,7 @@ export function UkCongestionCanvasOverlay({
 
   useEffect(() => {
     overlayRef.current?.draw();
-  }, [sectors, sectorForecasts, selectedHourUtc, altitudeBand, showHeatmap, showChokepoints, showLowerAirspace, lowerAirspaceVolumes, selectedSectorId, airproxRiskCells]);
+  }, [sectors, sectorForecasts, selectedHourUtc, altitudeBand, showHeatmap, showChokepoints, showLowerAirspace, lowerAirspaceVolumes, selectedSectorId, airproxRiskCells, lightMap]);
 
   return null;
 }

@@ -54,6 +54,24 @@ export default function App() {
   const [showChokepoints, setShowChokepoints] = useState(true);
   const [showLowerAirspace, setShowLowerAirspace] = useState(true);
   const [showAirproxRisk, setShowAirproxRisk] = useState(false);
+  const [lightMap, setLightMap] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('aerodensity.lightMap') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const handleToggleLightMap = useCallback(() => {
+    setLightMap((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('aerodensity.lightMap', next ? '1' : '0');
+      } catch {
+        // storage unavailable (private mode, file://) — keep the choice for this visit only
+      }
+      return next;
+    });
+  }, []);
   const [lowerAirspaceVolumes, setLowerAirspaceVolumes] = useState<LowerAirspaceVolume[]>([]);
   const [isPlaying, setIsPlaying] = useState(false);
 
@@ -661,6 +679,8 @@ export default function App() {
                 onToggleLowerAirspace={() => setShowLowerAirspace((v) => !v)}
                 showAirproxRisk={showAirproxRisk}
                 onToggleAirproxRisk={() => setShowAirproxRisk((v) => !v)}
+                lightMap={lightMap}
+                onToggleLightMap={handleToggleLightMap}
                 airproxRisk={airproxRisk}
                 onCenterSelectedSector={handleCenterSelectedSector}
                 soundAlertsEnabled={soundAlertsEnabled}
@@ -690,6 +710,7 @@ export default function App() {
                     onSelectSector={setSelectedSectorId}
                     focusTrigger={focusTrigger}
                     airproxRiskCells={showAirproxRisk ? airproxRisk?.cells : undefined}
+                    lightMap={lightMap}
                   />
                 </div>
 

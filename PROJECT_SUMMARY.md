@@ -69,7 +69,8 @@ A cloud-hosted (`Google Cloud Run`, `europe-west2`) **24-hour predictive low-alt
 
 ### Phase 6 — UK AIP Lower Airspace (`≤ 5,000 ft`), Vector Radar Zoom/Pan & Heatmap Fidelity
 - **UK NATS AIP Airspace Extraction (`scripts/extract-uk-airspace.py`):**
-  - Parsed `EG_AIP_DS_FULL_20261224_KML.zip` to extract **`1,740` UK airspace polygons whose lower limit is at or below `5,000 ft AMSL`** (`CTR`, `CTA`, `TMA`, `ATZ/MATZ`, `Danger/Restricted/Prohibited`, `TMZ/RMZ`) into `data/uk_lower_airspace_5000ft.json`, served via `GET /api/airspace`.
+  - Parsed `EG_AIP_DS_FULL_20261224_KML.zip` to extract **`1,740` UK airspace polygons whose lower limit is at or below `5,000 ft AMSL`** (`CTR`, `CTA`, `TMA`, `Danger/Restricted/Prohibited`, `TMZ/RMZ`) into `data/uk_lower_airspace_5000ft.json`, served via `GET /api/airspace`.
+- **UK MATZs (`scripts/add-uk-matz.py`):** the NATS extract has no Military Aerodrome Traffic Zones, so this script adds the 30 UK MATZs (50 volumes: main zones plus approach stubs, from UK AIP ENR 2.2 via the public-domain YAIXM file at github.com/ahsparrow/airspace) to the same JSON as type `MATZ`, drawn in near-white.
   - Filtered airspace polygons dynamically by the active altitude stratum (`volumeIntersectsAltitudeBand`) so selecting `SFC–1,500 ft` hides higher `2,500–4,500 ft` TMA shelves while switching to `3,000–5,000 ft` reveals raised `CTA/TMA` ceilings.
   - Removed text labels from airspace outlines on the radar canvas to keep the cockpit display uncluttered, and deferred UK Military Low Flying Area (`LFA`) vector boundaries to Phase 2.
 - **Interactive Vector Radar & Heatmap Upgrades (`UkFallbackRadarMap.tsx`, `UkCongestionCanvasOverlay.tsx`, `UkMapStage.tsx`):**
@@ -186,7 +187,7 @@ npm run verify:model
 - `src/server/forecastModel.ts` — Feature engineering, sensor-rollout normalization, Peak-Weighted Ridge solver, Histogram GBDT solver, Hybrid Ensemble, 90% residual quantile calibration, per-sector-hour confidence scoring, and 5-year analog search.
 - `src/server/ukEventsService.ts` — Statutory UK bank holidays, festive airfield closure gate, 5-year (`2022–2026`) non-gliding UK airshow / fly-in / VIP heli RA(T) / military exercise series, and custom NOTAM injection.
 - `src/server/adsbHistoricalLoader.ts` & `data/uk_adsb_empirical_2023_2026.csv` — Bundled `48,750`-row (`1,360`-day) real UK sub-5,000 ft ADS-B dataset and parser.
-- `data/uk_lower_airspace_5000ft.json` & `scripts/extract-uk-airspace.py` — `1,740` UK NATS AIP lower-airspace (`≤ 5,000 ft`) volumes.
+- `data/uk_lower_airspace_5000ft.json` & `scripts/extract-uk-airspace.py` — `1,740` UK NATS AIP lower-airspace (`≤ 5,000 ft`) volumes plus `50` MATZ volumes (`scripts/add-uk-matz.py`).
 - `POLICY.md`, `ONBOARDING.md` / `ONBOARDING.pdf`, `IMPROVEMENTS.md` — Governance alignment (`JSP 453` / `JSP 936` / `CAA CAP 774`), newcomer onboarding guide, and engineering roadmap.
 
 ### Essential CLI Commands

@@ -35,6 +35,8 @@ interface LeftBriefingPanelProps {
   onToggleLowerAirspace: () => void;
   showAirproxRisk?: boolean;
   onToggleAirproxRisk?: () => void;
+  lightMap?: boolean;
+  onToggleLightMap?: () => void;
   airproxRisk?: AirproxRiskSummary | null;
   onCenterSelectedSector: () => void;
   soundAlertsEnabled?: boolean;
@@ -77,6 +79,8 @@ export function LeftBriefingPanel({
   onToggleLowerAirspace,
   showAirproxRisk = false,
   onToggleAirproxRisk,
+  lightMap,
+  onToggleLightMap,
   airproxRisk,
   onCenterSelectedSector,
   soundAlertsEnabled = true,
@@ -332,7 +336,7 @@ export function LeftBriefingPanel({
                   ? 'bg-sky-950/60 border-sky-600/70 text-sky-200'
                   : 'bg-[#0E131D] border-slate-800/80 text-slate-500 hover:text-slate-300'
               }`}
-              title="Toggle UK AIP airspace boundaries at or below 5,000 ft"
+              title="Toggle UK AIP airspace boundaries at or below 5,000 ft, including military MATZs"
             >
               AIP ≤5,000 ft
             </button>
@@ -348,6 +352,21 @@ export function LeftBriefingPanel({
                 title="Expected rate of low-level GA airproxes, from the traffic forecast and UK Airprox Board records 2014-25"
               >
                 Airprox Risk
+              </button>
+            )}
+            {onToggleLightMap && (
+              <button
+                type="button"
+                onClick={onToggleLightMap}
+                aria-pressed={!!lightMap}
+                className={`col-span-2 px-2 py-1.5 text-xs rounded border transition-colors whitespace-nowrap ${
+                  lightMap
+                    ? 'bg-slate-200 border-slate-300 text-slate-900'
+                    : 'bg-[#0E131D] border-slate-800/80 text-slate-500 hover:text-slate-300'
+                }`}
+                title="Switch the map between a dark radar background and a light chart-style background"
+              >
+                {lightMap ? 'Light Map (on)' : 'Light Map'}
               </button>
             )}
           </div>

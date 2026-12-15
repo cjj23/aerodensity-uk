@@ -790,7 +790,8 @@ export type LowerAirspaceType =
   | 'DANGER'
   | 'PROHIBITED'
   | 'RESTRICTED'
-  | 'D_OTHER';
+  | 'D_OTHER'
+  | 'MATZ';
 
 export interface LowerAirspaceVolume {
   name: string;
@@ -818,7 +819,10 @@ export function volumeIntersectsAltitudeBand(vol: LowerAirspaceVolume, band: Alt
   return vol.lowerFt <= 5000 && vol.upperFt > 3000;
 }
 
-export function getLowerAirspaceStyle(type: LowerAirspaceType): {
+export function getLowerAirspaceStyle(
+  type: LowerAirspaceType,
+  lightMap = false,
+): {
   stroke: string;
   fill: string;
   dashed: boolean;
@@ -826,31 +830,41 @@ export function getLowerAirspaceStyle(type: LowerAirspaceType): {
 } {
   if (type === 'CTR' || type === 'CTA' || type === 'TMA') {
     return {
-      stroke: 'rgba(56, 189, 248, 0.55)',
-      fill: 'rgba(56, 189, 248, 0.06)',
+      stroke: lightMap ? 'rgba(3, 105, 161, 0.75)' : 'rgba(56, 189, 248, 0.55)',
+      fill: lightMap ? 'rgba(3, 105, 161, 0.06)' : 'rgba(56, 189, 248, 0.06)',
       dashed: type !== 'CTR',
       lineWidth: type === 'CTR' ? 1.2 : 0.9,
     };
   }
   if (type === 'DANGER' || type === 'PROHIBITED') {
     return {
-      stroke: 'rgba(244, 63, 94, 0.65)',
-      fill: 'rgba(244, 63, 94, 0.08)',
+      stroke: lightMap ? 'rgba(225, 29, 72, 0.75)' : 'rgba(244, 63, 94, 0.65)',
+      fill: lightMap ? 'rgba(225, 29, 72, 0.07)' : 'rgba(244, 63, 94, 0.08)',
       dashed: false,
       lineWidth: 1.1,
     };
   }
+  if (type === 'MATZ') {
+    // Military Aerodrome Traffic Zones: solid and high-contrast (near-white on the dark map,
+    // near-black on the light map) so they stand apart from civil airspace and the heat field
+    return {
+      stroke: lightMap ? 'rgba(15, 23, 42, 0.85)' : 'rgba(241, 245, 249, 0.85)',
+      fill: lightMap ? 'rgba(15, 23, 42, 0.05)' : 'rgba(241, 245, 249, 0.06)',
+      dashed: false,
+      lineWidth: 1.4,
+    };
+  }
   if (type === 'RESTRICTED') {
     return {
-      stroke: 'rgba(251, 146, 60, 0.45)',
-      fill: 'rgba(251, 146, 60, 0.04)',
+      stroke: lightMap ? 'rgba(194, 65, 12, 0.6)' : 'rgba(251, 146, 60, 0.45)',
+      fill: lightMap ? 'rgba(194, 65, 12, 0.04)' : 'rgba(251, 146, 60, 0.04)',
       dashed: true,
       lineWidth: 0.8,
     };
   }
   return {
-    stroke: 'rgba(167, 139, 250, 0.45)',
-    fill: 'rgba(167, 139, 250, 0.04)',
+    stroke: lightMap ? 'rgba(109, 40, 217, 0.6)' : 'rgba(167, 139, 250, 0.45)',
+    fill: lightMap ? 'rgba(109, 40, 217, 0.04)' : 'rgba(167, 139, 250, 0.04)',
     dashed: true,
     lineWidth: 0.8,
   };
